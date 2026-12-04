@@ -700,7 +700,7 @@
     <string name="report_bug_description">Opens the bug form on GitHub with your version and phone filled in, and copies the app log for you to paste. Cookies, tokens, signed links and IP addresses are taken out first.</string>
     <string name="report_bug_copied">App log copied. Paste it into the App log box on the form.</string>
     <string name="request_feature">Request a feature</string>
-    <string name="request_feature_description">Opens the idea form on GitHub.</string>
+    <string name="request_feature_description">Opens Ideas on GitHub, where others can upvote it.</string>
     <string name="app_log">App log</string>
     <string name="app_log_description">View, filter and export the app's log</string>
     <string name="log_errors">Errors</string>
