@@ -1,11 +1,15 @@
 package com.simohypers.limusic.media3.exoplayer
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.datasource.cache.Cache
@@ -394,6 +398,66 @@ internal class CrossfadeExoPlayerAdapter(
             precachedPlayers.values.forEach { it.player.setPreferredAudioDevice(device) }
         }
     }
+
+    // ========== Pause at zero volume ==========
+    // Turning the media volume all the way down pauses, turning it back up resumes. Only a pause this
+    // made is resumed: any play, pause or stop from anywhere else, or an output device coming or
+    // going, forgets it, so plugging in headphones or a car never starts music on its own.
+
+    /** Media volume as last seen, muted counting as 0. Re-read on device changes, which send no volume broadcast. */
+    @Volatile
+    private var lastMediaVolume = -1
+
+    @Volatile
+    private var resumeOnVolumeUp = false
+
+    private fun mediaVolume(): Int {
+        val am = audioManager ?: return -1
+        return if (am.isStreamMute(AudioManager.STREAM_MUSIC)) 0 else am.getStreamVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    private val volumeReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent,
+            ) {
+                val previous = lastMediaVolume
+                val now = mediaVolume()
+                lastMediaVolume = now
+                // Casting, the remote's volume is what the keys move. In a Listen Together room a
+                // muted phone would pause (or, for a listener, desync) everyone.
+                if (castRemotePlayer != null || internalCrossfadeSuppressed || previous < 0 || now < 0) return
+                val playing = internalPlayWhenReady && (internalState == InternalState.PLAYING || internalState == InternalState.PREPARING)
+                if (previous > 0 && now == 0 && playing) {
+                    Logger.i(PLAYBACK, "media volume at zero, pausing")
+                    pause()
+                    resumeOnVolumeUp = true
+                } else if (previous == 0 && now > 0 && resumeOnVolumeUp) {
+                    Logger.i(PLAYBACK, "media volume back up, resuming")
+                    play()
+                }
+            }
+        }
+
+    init {
+        lastMediaVolume = mediaVolume()
+        ContextCompat.registerReceiver(
+            context,
+            volumeReceiver,
+            IntentFilter().apply {
+                addAction("android.media.VOLUME_CHANGED_ACTION")
+                addAction("android.media.STREAM_MUTE_CHANGED_ACTION")
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        coroutineScope.launch {
+            outputRouter.outputs.collect {
+                resumeOnVolumeUp = false
+                lastMediaVolume = mediaVolume()
+            }
+        }
+    }
     private var precacheEnabled = true
     // One track ahead, as the desktop app does: every precached track is a full stream resolution
     // (several YouTube requests), so looking further ahead only spends requests on songs that may
@@ -712,6 +776,7 @@ internal class CrossfadeExoPlayerAdapter(
 
     override fun play() {
         Logger.d(TAG, "play() called (state: $internalState, playWhenReady: $internalPlayWhenReady)")
+        resumeOnVolumeUp = false
         castRemotePlayer?.let { remote ->
             internalPlayWhenReady = true
             remote.play()
@@ -767,6 +832,7 @@ internal class CrossfadeExoPlayerAdapter(
 
     override fun pause() {
         Logger.d(TAG, "pause() called (state: $internalState, playWhenReady: $internalPlayWhenReady)")
+        resumeOnVolumeUp = false
         castRemotePlayer?.let { remote ->
             internalPlayWhenReady = false
             remote.pause()
@@ -816,6 +882,7 @@ internal class CrossfadeExoPlayerAdapter(
     }
 
     override fun stop() {
+        resumeOnVolumeUp = false
         castRemotePlayer?.let { remote ->
             remote.stop()
             return
@@ -1589,6 +1656,7 @@ internal class CrossfadeExoPlayerAdapter(
         cancelFade()
 
         abandonAudioFocusInternal()
+        runCatching { context.unregisterReceiver(volumeReceiver) }
         coroutineScope.cancel()
         cleanupCurrentPlayerInternal()
         clearAllPrecacheInternal()
