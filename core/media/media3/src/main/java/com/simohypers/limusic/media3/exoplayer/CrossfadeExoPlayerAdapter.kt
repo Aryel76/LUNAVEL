@@ -1294,7 +1294,11 @@ internal class CrossfadeExoPlayerAdapter(
             localCurrentMediaItemIndex = currentIndex
             pinnedNextItems.clear()
             if (internalShuffleModeEnabled) createShuffleOrder()
-            playWhenReady?.let { internalPlayWhenReady = it }
+            playWhenReady?.let {
+                internalPlayWhenReady = it
+                // A queue that says whether to play overrides a pause made by the volume.
+                resumeOnVolumeUp = false
+            }
             notifyTimelineChanged("TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED")
             if (reload || items[currentIndex].mediaId != playingId) {
                 loadAndPlayTrackInternal(currentIndex, startPositionMs, internalPlayWhenReady)
