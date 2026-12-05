@@ -63,6 +63,7 @@ import com.simohypers.limusic.common.Config.MAIN_PLAYER
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.mediaservice.handler.MediaPlayerHandler
 import com.simohypers.limusic.logger.Logger
+import com.simohypers.limusic.expect.ui.rememberHasPicture
 import com.simohypers.limusic.expect.ui.rememberVideoAspectRatio
 import com.simohypers.limusic.extension.GradientAngle
 import com.simohypers.limusic.extension.GradientOffset
@@ -320,7 +321,8 @@ fun NowPlayingScreenContent(
 
     val videosOn by sharedViewModel.getVideo.collectAsStateWithLifecycle()
     val videoWanted by sharedViewModel.videoWanted.collectAsStateWithLifecycle()
-    val shouldShowVideo = videosOn && videoWanted
+    // A track without a picture shows the cover, not an empty video frame.
+    val shouldShowVideo = videosOn && videoWanted && rememberHasPicture(MAIN_PLAYER)
 
     // Which Now Playing style renders the content layer (Settings → Now Playing style).
     val nowPlayingStyle by sharedViewModel
