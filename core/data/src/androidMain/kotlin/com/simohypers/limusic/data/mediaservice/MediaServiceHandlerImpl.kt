@@ -528,6 +528,9 @@ internal class MediaServiceHandlerImpl(
             )
         }
         _format.value = null
+        // The outgoing song's row stops feeding the state now: the new row is shown before the
+        // writes below, and any write to the old row after that would put it back on screen.
+        songEntityJob?.cancel()
         getDataOfNowPlayingTrackStateJob?.cancel()
         getDataOfNowPlayingTrackStateJob =
             coroutineScope.launch {
@@ -542,6 +545,9 @@ internal class MediaServiceHandlerImpl(
                         Logger.d(TAG, "getDataOfNowPlayingState before: $thumbUrl")
                         thumbUrl = Regex("=w\\d+-h\\d+").replace(thumbUrl, "=w544-h544")
                         Logger.d(TAG, "getDataOfNowPlayingState: $thumbUrl")
+                        // Before the bookkeeping writes below, which held the player's screen on the
+                        // previous track (or version) for half a second.
+                        _nowPlayingState.update { it.copy(songEntity = songEntity.copy(thumbnails = thumbUrl)) }
                         if (songEntity.thumbnails != thumbUrl) {
                             songRepository.updateThumbnailsSongEntity(thumbUrl, songEntity.videoId).singleOrNull()?.let {
                                 Logger.d(TAG, "getDataOfNowPlayingState: Updated thumbs $it")
@@ -562,14 +568,6 @@ internal class MediaServiceHandlerImpl(
                             Logger.d(TAG, "getDataOfNowPlayingState: $it")
                         }
                         songRepository.updateListenCount(songEntity.videoId)
-                        _nowPlayingState.update {
-                            it.copy(
-                                songEntity =
-                                    songEntity.copy(
-                                        thumbnails = thumbUrl,
-                                    ),
-                            )
-                        }
                         reportTrack(songEntity.copy(thumbnails = thumbUrl), restart = false)
                     } else {
                         _controlState.update { it.copy(isLiked = false) }
@@ -589,11 +587,8 @@ internal class MediaServiceHandlerImpl(
                             ?.let {
                                 Logger.d(TAG, "getDataOfNowPlayingState: $it")
                             }
-                        _nowPlayingState.update {
-                            it.copy(
-                                songEntity = songEntity,
-                            )
-                        }
+                        // After the insert, not before: the like check that this starts reads the row.
+                        _nowPlayingState.update { it.copy(songEntity = songEntity) }
                         reportTrack(songEntity, restart = false)
                     }
                 }
