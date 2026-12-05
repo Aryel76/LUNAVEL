@@ -461,7 +461,7 @@ private fun provideMediaSourceFactory(
             coroutineScope,
         ),
         provideExtractorFactory(),
-    ).setLoadErrorHandlingPolicy(PlaybackLoadErrorPolicy())
+    ).setLoadErrorHandlingPolicy(PlaybackLoadErrorPolicy(downloadCache))
 
 /** The proxy the user configured, for every HTTP source the player opens. */
 private fun provideProxy(dataStoreManager: DataStoreManager): Proxy? =

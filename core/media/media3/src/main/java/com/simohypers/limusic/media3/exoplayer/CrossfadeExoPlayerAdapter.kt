@@ -51,6 +51,8 @@ import com.simohypers.limusic.media3.audio.EqualizerCurve
 import com.simohypers.limusic.media3.audio.SleepFadeAudioProcessor
 import com.simohypers.limusic.media3.service.mediasourcefactory.isLiveStreamDetected
 import com.simohypers.limusic.media3.service.mediasourcefactory.isVideoDropped
+import com.simohypers.limusic.media3.service.mediasourcefactory.isNetworkFailure
+import com.simohypers.limusic.media3.service.mediasourcefactory.DroppedVideos
 import com.simohypers.limusic.media3.service.mediasourcefactory.refusalReason
 import com.simohypers.limusic.media3.service.mediasourcefactory.MergingMediaSourceFactory
 import kotlinx.coroutines.CancellationException
@@ -2096,11 +2098,14 @@ internal class CrossfadeExoPlayerAdapter(
                         return
                     }
                     // A downloaded track's video could not be had: built again, it plays its download alone.
-                    if (error.isVideoDropped() && currentVideoId != null) {
+                    // A network failure reaches the player only for that (PlaybackLoadErrorPolicy).
+                    if (currentVideoId != null && (error.isVideoDropped() || (error.isNetworkFailure() && currentVideoId in DroppedVideos))) {
                         Logger.i(PLAYBACK, "$currentVideoId: video unreachable, playing on from its download")
                         val resumeMs = cachedPosition.coerceAtLeast(0L)
-                        val play = player.playWhenReady
+                        val play = player.playWhenReady && internalPlayWhenReady
                         coroutineScope.launch {
+                            // A pause ExoPlayer made itself (headphones out) is not in the intent, and READY would play.
+                            internalPlayWhenReady = play
                             precachedPlayers.remove(currentVideoId)?.player?.release()
                             loadAndPlayTrackInternal(localCurrentMediaItemIndex, resumeMs, shouldPlay = play)
                         }
