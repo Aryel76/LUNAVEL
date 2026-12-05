@@ -512,20 +512,18 @@ class YouTube {
                         ?.thumbnail
                         ?.musicThumbnailRenderer
                         ?.thumbnail,
-                otherVersion =
-                    response.contents
-                        .twoColumnBrowseResultsRenderer
-                        .secondaryContents
+                // Every shelf under the tracks with its own heading: "Other versions" is not always
+                // there, and YouTube adds others such as "Releases for you".
+                shelves =
+                    response.contents.twoColumnBrowseResultsRenderer.secondaryContents
                         ?.sectionListRenderer
                         ?.contents
-                        ?.lastOrNull()
-                        ?.musicCarouselShelfRenderer
-                        ?.contents
-                        ?.mapNotNull {
-                            AlbumPage.fromMusicTwoRowItemRenderer(
-                                it.musicTwoRowItemRenderer,
-                            )
-                        } ?: emptyList(),
+                        .orEmpty()
+                        .mapNotNull { it.musicCarouselShelfRenderer }
+                        .map { shelf ->
+                            shelf.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.firstOrNull()?.text to
+                                shelf.contents.mapNotNull { AlbumPage.fromMusicTwoRowItemRenderer(it.musicTwoRowItemRenderer) }
+                        }.filter { it.second.isNotEmpty() },
                 inLibrary =
                     response.contents.twoColumnBrowseResultsRenderer.tabs
                         .firstOrNull()
