@@ -2,6 +2,7 @@ package com.simohypers.limusic.utils
 
 import coil3.ImageLoader
 import coil3.annotation.InternalCoilApi
+import coil3.Extras
 import coil3.disk.DiskCache
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
@@ -20,9 +21,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * HTTP(S) images use cache for 24 hours, then try the network with stale-cache fallback.
+ * HTTP(S) images use cache for 24 hours. After that the cached copy still shows at once and a
+ * background request refreshes it, so a slow network never holds a cover back (#102).
  * Expiry never deletes an image, and a failed refresh never renews its TTL.
  *
  * Coil writes network responses to disk before decoding them, including some HTTP failures.
@@ -44,6 +47,7 @@ class NetworkFirstInterceptor(
     }
 
     private val requestLocks = mutableMapOf<String, RequestLock>()
+    private val refreshing = ConcurrentHashMap.newKeySet<String>()
     private val registryMutex = Mutex()
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
@@ -63,7 +67,7 @@ class NetworkFirstInterceptor(
         }
         try {
             return requestLock.mutex.withLock {
-                loadWithTtl(chain, request, diskKey)
+                loadWithTtl(chain, request, diskKey, refresh = request.extras[REFRESH_KEY] == true)
             }
         } finally {
             withContext(NonCancellable) {
@@ -78,6 +82,7 @@ class NetworkFirstInterceptor(
         chain: Interceptor.Chain,
         request: ImageRequest,
         diskKey: String,
+        refresh: Boolean,
     ): ImageResult {
         val loader = imageLoader()
         val diskCache = loader.diskCache
@@ -103,6 +108,10 @@ class NetworkFirstInterceptor(
                 updateMemoryEntry(loader.memoryCache, cachedResult, cachedAtMillis = cachedAtMillis)
             }
             if (isFresh(cachedAtMillis)) return cachedResult.copy(request = request)
+            if (!refresh) {
+                refreshInBackground(loader, chain, request, diskKey)
+                return cachedResult.copy(request = request)
+            }
         }
 
         // Keep a successfully decoded stale image alive while refreshing. A failed refresh can
@@ -161,6 +170,28 @@ class NetworkFirstInterceptor(
                 }
             }
         }
+    }
+
+    /** Fires the network leg as its own request; one at a time per image. */
+    private fun refreshInBackground(
+        loader: ImageLoader,
+        chain: Interceptor.Chain,
+        request: ImageRequest,
+        diskKey: String,
+    ) {
+        if (!refreshing.add(diskKey)) return
+        val refreshRequest = request.newBuilder()
+            .target(null)
+            .listener(
+                onCancel = { refreshing.remove(diskKey) },
+                onError = { _, _ -> refreshing.remove(diskKey) },
+                onSuccess = { _, _ -> refreshing.remove(diskKey) },
+            )
+            // The caller's size resolver belongs to its view; the size it settled on keeps the RAM key.
+            .size(chain.size)
+            .apply { extras[REFRESH_KEY] = true }
+            .build()
+        loader.enqueue(refreshRequest)
     }
 
     private fun isFresh(cachedAtMillis: Long?): Boolean {
@@ -240,5 +271,6 @@ class NetworkFirstInterceptor(
 
     private companion object {
         const val CACHED_AT_KEY = "limusic#image_response_millis"
+        val REFRESH_KEY = Extras.Key(default = false)
     }
 }
