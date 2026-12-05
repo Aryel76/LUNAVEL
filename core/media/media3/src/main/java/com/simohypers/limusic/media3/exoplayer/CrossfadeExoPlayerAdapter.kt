@@ -17,6 +17,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
@@ -46,7 +47,10 @@ import com.simohypers.limusic.domain.mediaservice.player.MediaPlayerInterface
 import com.simohypers.limusic.domain.mediaservice.player.MediaPlayerListener
 import com.simohypers.limusic.domain.repository.StreamRepository
 import com.simohypers.limusic.logger.Logger
+import com.simohypers.limusic.common.MERGING_DATA_TYPE
 import com.simohypers.limusic.media3.audio.EqualizerAudioProcessor
+import com.simohypers.limusic.media3.audio.LoudnessAudioProcessor
+import com.simohypers.limusic.media3.audio.loudnessGain
 import com.simohypers.limusic.media3.audio.EqualizerCurve
 import com.simohypers.limusic.media3.audio.SleepFadeAudioProcessor
 import com.simohypers.limusic.media3.service.mediasourcefactory.isLiveStreamDetected
@@ -69,6 +73,7 @@ import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 private const val TAG = "CrossfadeExoPlayerAdapter"
@@ -123,6 +128,28 @@ private class HoldUntilPlayAudioSink(
     override fun flush() {
         refused = false
         super.flush()
+    }
+}
+
+/**
+ * Calls [onNextStream] when the output moves on to the next song of a gapless join, right before
+ * that song's first buffer: the renderer sets a new stream offset there. It also sends UNSET on
+ * disable and the same offset again when it is enabled on the same song, which are not a change.
+ */
+@UnstableApi
+private class NextStreamAudioSink(
+    sink: AudioSink,
+    private val onNextStream: () -> Unit,
+) : ForwardingAudioSink(sink) {
+    // Written and read on the player's playback thread.
+    private var offsetUs = C.TIME_UNSET
+
+    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
+        if (outputStreamOffsetUs != C.TIME_UNSET) {
+            if (offsetUs != C.TIME_UNSET && outputStreamOffsetUs != offsetUs) onNextStream()
+            offsetUs = outputStreamOffsetUs
+        }
+        super.setOutputStreamOffsetUs(outputStreamOffsetUs)
     }
 }
 
@@ -193,6 +220,9 @@ internal class CrossfadeExoPlayerAdapter(
                 Logger.d(TAG, "Skip crossfade inside album: $skipCrossfadeInAlbum")
             }
         }
+        coroutineScope.launch {
+            dataStoreManager.normalizeVolume.collect { normalizeEnabled = it == DataStoreManager.TRUE }
+        }
     }
 
     // ========== State Management ==========
@@ -218,6 +248,13 @@ internal class CrossfadeExoPlayerAdapter(
      */
     @Volatile
     private var internalSleepFadeFactor = 1.0f
+
+    /** Volume stabilization. Every player's [LoudnessAudioProcessor] reads it on every buffer. */
+    @Volatile
+    private var normalizeEnabled = false
+
+    /** Linear stabilization gain per media id, filled by [loadLoudness], read on the playback threads. */
+    private val loudnessGains = ConcurrentHashMap<String, Float>()
 
     /**
      * The equalizer curve in force. Read the same way as [internalSleepFadeFactor]: every player's
@@ -674,6 +711,11 @@ internal class CrossfadeExoPlayerAdapter(
     private fun createExoPlayerInstance(cacheKey: String? = null): ExoPlayer {
         val sleepFade = SleepFadeAudioProcessor { internalSleepFadeFactor }
         val equalizer = EqualizerAudioProcessor { internalEqualizerCurve }
+        // The song this player's output is on, so its gain stays its own through a crossfade, and the
+        // one appended after it, whose gain takes over where the output reaches it.
+        val playingId = AtomicReference<String?>()
+        val nextId = AtomicReference<String?>()
+        val loudness = LoudnessAudioProcessor { if (normalizeEnabled) playingId.get()?.let(loudnessGains::get) ?: 1f else 1f }
 
         val perPlayerRenderers =
             object : DefaultRenderersFactory(context) {
@@ -683,29 +725,31 @@ internal class CrossfadeExoPlayerAdapter(
                     enableAudioTrackPlaybackParams: Boolean,
                 ): AudioSink =
                     HoldUntilPlayAudioSink(
-                        DefaultAudioSink
-                            .Builder(context)
-                            .setEnableFloatOutput(enableFloatOutput)
-                            .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
-                            .setAudioProcessorChain(
-                                DefaultAudioSink.DefaultAudioProcessorChain(
-                                    // Equalizer first, matching the desktop graph, where the ten
-                                    // `equalizer` entries sit ahead of everything else in mpv's `af`
-                                    // list — it decides which stage a boost can clip in, and the
-                                    // preamp that makes room for the boost belongs with it. The
-                                    // sleep fade stays last, because it is the master attenuation and
-                                    // has to survive everything above.
-                                    arrayOf(equalizer, sleepFade),
-                                    SilenceSkippingAudioProcessor(
-                                        2_000_000,
-                                        (20_000 / 2_000_000).toFloat(),
-                                        2_000_000,
-                                        0,
-                                        256,
+                        NextStreamAudioSink(
+                            DefaultAudioSink
+                                .Builder(context)
+                                .setEnableFloatOutput(enableFloatOutput)
+                                .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+                                .setAudioProcessorChain(
+                                    DefaultAudioSink.DefaultAudioProcessorChain(
+                                        // Equalizer first, matching the desktop graph, where the ten
+                                        // `equalizer` entries sit ahead of everything else in mpv's `af`
+                                        // list — it decides which stage a boost can clip in, and the
+                                        // preamp that makes room for the boost belongs with it. The
+                                        // sleep fade stays last, because it is the master attenuation and
+                                        // has to survive everything above.
+                                        arrayOf(equalizer, loudness, sleepFade),
+                                        SilenceSkippingAudioProcessor(
+                                            2_000_000,
+                                            (20_000 / 2_000_000).toFloat(),
+                                            2_000_000,
+                                            0,
+                                            256,
+                                        ),
+                                        SonicAudioProcessor(),
                                     ),
-                                    SonicAudioProcessor(),
-                                ),
-                            ).build(),
+                                ).build(),
+                        ) { nextId.get()?.let(playingId::set) },
                     )
             }
 
@@ -773,10 +817,47 @@ internal class CrossfadeExoPlayerAdapter(
                     eventTime: AnalyticsListener.EventTime,
                     audioSinkError: Exception,
                 ) = Logger.w(PLAYBACK, "audio output error for ${who()}: $audioSinkError")
+
+                override fun onTimelineChanged(
+                    eventTime: AnalyticsListener.EventTime,
+                    reason: Int,
+                ) = followItems(eventTime)
+
+                // At a gapless join this comes a few hundred ms after the output reached the new song,
+                // which NextStreamAudioSink already switched the gain for.
+                override fun onMediaItemTransition(
+                    eventTime: AnalyticsListener.EventTime,
+                    mediaItem: MediaItem?,
+                    reason: Int,
+                ) = followItems(eventTime)
+
+                private fun followItems(eventTime: AnalyticsListener.EventTime) {
+                    val timeline = eventTime.timeline
+                    fun idAt(index: Int) = if (index < timeline.windowCount) timeline.getWindow(index, Timeline.Window()).mediaItem.mediaId else null
+                    playingId.set(idAt(eventTime.windowIndex))
+                    nextId.set(idAt(eventTime.windowIndex + 1))
+                    listOfNotNull(playingId.get(), nextId.get()).forEach(::loadLoudness)
+                }
             },
         )
 
         return player
+    }
+
+    /**
+     * Reads [mediaId]'s loudness into [loudnessGains]. Its format row is written before the stream URL
+     * reaches the player, so a precached player has its gain well before a crossfade starts.
+     */
+    private fun loadLoudness(mediaId: String) {
+        if (loudnessGains.containsKey(mediaId)) return
+        coroutineScope.launch {
+            // A stream that never resolves writes no row; stop waiting for it.
+            val format =
+                withTimeoutOrNull(60_000L) {
+                    streamRepository.getFormatFlow(mediaId.removePrefix(MERGING_DATA_TYPE.VIDEO)).first { it != null }
+                } ?: return@launch
+            loudnessGains[mediaId] = loudnessGain(format.loudnessDb)
+        }
     }
 
     /** A download plays with no network, so it holds no Wi-Fi lock (issue #7). */
