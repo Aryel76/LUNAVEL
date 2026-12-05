@@ -491,7 +491,8 @@ class SharedViewModel(
                                 _timeline.update {
                                     it.copy(
                                         bufferedPercent = mediaState.bufferedPercentage,
-                                        total = mediaState.duration,
+                                        // Unknown while a new track loads: keep the seeded length, not NA:NA.
+                                        total = mediaState.duration.takeIf { d -> d > 0L } ?: it.total,
                                         loading = true,
                                     )
                                 }

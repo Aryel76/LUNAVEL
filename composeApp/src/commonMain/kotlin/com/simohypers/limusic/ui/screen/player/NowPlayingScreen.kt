@@ -717,7 +717,8 @@ fun NowPlayingScreenContent(
     if (screenDataState.lyricsData != null && controllerState.isPlaying) {
         KeepScreenOn()
     }
-    val playingRow = artworkQueue.getOrNull(currentOrderIndex)?.takeIf { it.videoId == nowPlayingVideoId }
+    // holds: mid-switch the row is already the other version, and the switch must not drop out.
+    val playingRow = artworkQueue.getOrNull(currentOrderIndex)?.takeIf { it.holds(nowPlayingVideoId) }
     val twin = playingRow?.counterpart
     // ponytail: one height for all three styles, scaled by the font size because their controls
     // grow with it and the cover takes the cut. Raise it if a style still overflows.
