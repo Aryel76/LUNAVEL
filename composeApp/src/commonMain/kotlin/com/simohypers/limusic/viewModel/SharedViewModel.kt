@@ -689,6 +689,12 @@ class SharedViewModel(
         viewModelScope.launch { dataStoreManager.setOpenPlayerOnPlay(on) }
     }
 
+    fun getPauseAtZeroVolume() = dataStoreManager.pauseAtZeroVolume
+
+    fun setPauseAtZeroVolume(on: Boolean) {
+        viewModelScope.launch { dataStoreManager.setPauseAtZeroVolume(on) }
+    }
+
     private suspend fun lyricsArtist(song: SongEntity): String =
         song.artistName?.firstOrNull()?.takeUnless { it.contains("Various Artists") }
             ?: mediaPlayerHandler.nowPlaying.first()?.metadata?.artist?.toString().orEmpty()

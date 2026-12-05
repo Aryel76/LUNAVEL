@@ -411,6 +411,9 @@ internal class CrossfadeExoPlayerAdapter(
     @Volatile
     private var resumeOnVolumeUp = false
 
+    @Volatile
+    private var pauseAtZeroVolume = true
+
     private fun mediaVolume(): Int {
         val am = audioManager ?: return -1
         return if (am.isStreamMute(AudioManager.STREAM_MUSIC)) 0 else am.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -427,7 +430,7 @@ internal class CrossfadeExoPlayerAdapter(
                 lastMediaVolume = now
                 // Casting, the remote's volume is what the keys move. In a Listen Together room a
                 // muted phone would pause (or, for a listener, desync) everyone.
-                if (castRemotePlayer != null || internalCrossfadeSuppressed || previous < 0 || now < 0) return
+                if (!pauseAtZeroVolume || castRemotePlayer != null || internalCrossfadeSuppressed || previous < 0 || now < 0) return
                 val playing = internalPlayWhenReady && (internalState == InternalState.PLAYING || internalState == InternalState.PREPARING)
                 if (previous > 0 && now == 0 && playing) {
                     Logger.i(PLAYBACK, "media volume at zero, pausing")
@@ -451,6 +454,12 @@ internal class CrossfadeExoPlayerAdapter(
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        coroutineScope.launch {
+            dataStoreManager.pauseAtZeroVolume.collect {
+                pauseAtZeroVolume = it
+                resumeOnVolumeUp = false
+            }
+        }
         coroutineScope.launch {
             outputRouter.outputs.collect {
                 resumeOnVolumeUp = false

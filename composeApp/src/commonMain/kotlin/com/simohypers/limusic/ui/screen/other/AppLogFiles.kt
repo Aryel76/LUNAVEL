@@ -277,6 +277,7 @@ private suspend fun settingsSummary(): String? =
             "Last.fm ${if (s.lastfmSessionKey.first().isNotBlank()) "on" else "off"}",
             "player style ${s.nowPlayingStyle.first().replace("SPOTIFY", "Classic")}",
             "open player on play ${if (s.openPlayerOnPlay.first()) "on" else "off"}",
+            "pause at zero volume ${if (s.pauseAtZeroVolume.first()) "on" else "off"}",
         ).joinToString(", ")
     }.getOrNull()
 

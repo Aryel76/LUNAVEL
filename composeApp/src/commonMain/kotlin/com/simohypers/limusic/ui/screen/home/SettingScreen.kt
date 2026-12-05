@@ -357,6 +357,8 @@ import limusic.composeapp.generated.resources.settings_integrations_hint
 import limusic.composeapp.generated.resources.settings_lyrics_hint
 import limusic.composeapp.generated.resources.settings_playback_hint
 import limusic.composeapp.generated.resources.skip_no_music_part
+import limusic.composeapp.generated.resources.pause_at_zero_volume
+import limusic.composeapp.generated.resources.pause_at_zero_volume_hint
 import limusic.composeapp.generated.resources.skip_silent
 import limusic.composeapp.generated.resources.socks
 import limusic.composeapp.generated.resources.spotify_canvas_cache
@@ -499,6 +501,7 @@ fun SettingScreen(
     val preferredAudioLanguage by viewModel.preferredAudioLanguage.collectAsStateWithLifecycle()
     val amAnimatedArtwork by viewModel.amAnimatedArtwork.collectAsStateWithLifecycle()
     val openPlayerOnPlay by sharedViewModel.getOpenPlayerOnPlay().collectAsStateWithLifecycle(false)
+    val pauseAtZeroVolume by sharedViewModel.getPauseAtZeroVolume().collectAsStateWithLifecycle(true)
     val coverLyricRomanized by sharedViewModel.getCoverLyricRomanized().collectAsStateWithLifecycle(false)
     val flatProgressBar by sharedViewModel.flatProgressBar.collectAsStateWithLifecycle()
     val playerCache by viewModel.cacheSize.collectAsStateWithLifecycle()
@@ -1125,6 +1128,12 @@ fun SettingScreen(
                                     title = stringResource(Res.string.skip_silent),
                                     subtitle = stringResource(Res.string.skip_no_music_part),
                                     switch = (skipSilent to { viewModel.setSkipSilent(it) }),
+                                )
+                                SettingItem(
+                                    title = stringResource(Res.string.pause_at_zero_volume),
+                                    subtitle = stringResource(Res.string.pause_at_zero_volume_hint),
+                                    smallSubtitle = true,
+                                    switch = (pauseAtZeroVolume to { sharedViewModel.setPauseAtZeroVolume(it) }),
                                 )
                                 val equalizerTypeLabels =
                                     listOf(
