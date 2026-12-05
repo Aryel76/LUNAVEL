@@ -50,6 +50,7 @@ import com.simohypers.limusic.media3.audio.EqualizerAudioProcessor
 import com.simohypers.limusic.media3.audio.EqualizerCurve
 import com.simohypers.limusic.media3.audio.SleepFadeAudioProcessor
 import com.simohypers.limusic.media3.service.mediasourcefactory.isLiveStreamDetected
+import com.simohypers.limusic.media3.service.mediasourcefactory.isVideoDropped
 import com.simohypers.limusic.media3.service.mediasourcefactory.refusalReason
 import com.simohypers.limusic.media3.service.mediasourcefactory.MergingMediaSourceFactory
 import kotlinx.coroutines.CancellationException
@@ -2091,6 +2092,17 @@ internal class CrossfadeExoPlayerAdapter(
                         coroutineScope.launch {
                             precachedPlayers.remove(currentVideoId)?.player?.release()
                             loadAndPlayTrackInternal(localCurrentMediaItemIndex, 0L, shouldPlay = true)
+                        }
+                        return
+                    }
+                    // A downloaded track's video could not be had: built again, it plays its download alone.
+                    if (error.isVideoDropped() && currentVideoId != null) {
+                        Logger.i(PLAYBACK, "$currentVideoId: video unreachable, playing on from its download")
+                        val resumeMs = cachedPosition.coerceAtLeast(0L)
+                        val play = player.playWhenReady
+                        coroutineScope.launch {
+                            precachedPlayers.remove(currentVideoId)?.player?.release()
+                            loadAndPlayTrackInternal(localCurrentMediaItemIndex, resumeMs, shouldPlay = play)
                         }
                         return
                     }

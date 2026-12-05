@@ -223,8 +223,8 @@ internal class DownloadUtils(
 
     /**
      * Audio only, even while "play video instead of audio" is on: a music video is often ten times
-     * the song, and playback streams it next to the downloaded audio online and plays the audio
-     * alone offline (MergingMediaSourceFactory.isVideoUnreachable).
+     * the song, and playback streams it next to the downloaded audio on a working network and plays
+     * the audio alone otherwise (MergingMediaSourceFactory.isVideoUnreachable).
      */
     override suspend fun downloadTracks(songs: List<SongEntity>): List<String> {
         if (songs.isEmpty()) return emptyList()

@@ -52,6 +52,16 @@ internal fun Throwable.refusalReason(): String? =
     generateSequence(this) { it.cause }.take(8).filterIsInstance<StreamRefusedException>().firstOrNull()?.reason
 
 /**
+ * Thrown by the stream resolver when the video of a track whose audio is on disk could not be had.
+ * [DroppedVideos] knows it by then, so the track is built again on its audio alone.
+ */
+class VideoDroppedException(
+    val videoId: String,
+) : IOException("$videoId plays from its download; its video could not be had")
+
+internal fun Throwable.isVideoDropped(): Boolean = generateSequence(this) { it.cause }.take(8).any { it is VideoDroppedException }
+
+/**
  * Thrown by a stream resolver when it could not ask for [videoId] at all: no network, or a lookup
  * that got no answer ([com.simohypers.limusic.domain.data.player.UnreachableStreams]).
  */
@@ -79,9 +89,10 @@ internal fun Throwable.isNetworkFailure(): Boolean =
 /**
  * How every player load retries.
  *
- * - A [LiveStreamDetectedException] or a [StreamRefusedException] never does: a live track is
- *   rebuilt as HLS, and a refusal was YouTube's answer, which each retry would ask for again while
- *   the listener sits in silence.
+ * - A [LiveStreamDetectedException], [VideoDroppedException] or [StreamRefusedException] never
+ *   does: a live track is rebuilt as HLS, a download without its video on its audio alone, and a
+ *   refusal was YouTube's answer, which each retry would ask for again while the listener sits in
+ *   silence.
  * - A network failure retries for as long as it takes, and never reaches the player: the player
  *   plays what it has buffered, then waits in buffering, and plays on from the same spot by itself
  *   once a load gets through. Offline the resolver fails before asking anything, so every second
@@ -95,7 +106,7 @@ internal class PlaybackLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
         val error = loadErrorInfo.exception
         val tries = loadErrorInfo.errorCount
         return when {
-            error.isLiveStreamDetected() || error.refusalReason() != null -> C.TIME_UNSET
+            error.isLiveStreamDetected() || error.isVideoDropped() || error.refusalReason() != null -> C.TIME_UNSET
             error.isNetworkFailure() -> {
                 // The first failure of a run, and then every 30th: enough to see in the App log what
                 // the network did without a line a second.
