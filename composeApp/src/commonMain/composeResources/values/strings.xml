@@ -234,6 +234,8 @@
     <string name="save_shuffle_and_repeat_mode">Keep shuffle and repeat as you left them the next time the app opens.</string>
     <string name="skip_silent">Skip silence</string>
     <string name="skip_no_music_part">Skip the silent stretches in a track.</string>
+    <string name="pause_at_zero_volume">Pause at zero volume</string>
+    <string name="pause_at_zero_volume_hint">Turning the volume all the way down pauses, turning it back up resumes.</string>
     <string name="time_out_check_internet_connection_or_change_piped_instance_in_settings">Time out, check internet connection (%1$s)</string>
     <string name="save">Save</string>
     <string name="crop_cover">Crop cover</string>
