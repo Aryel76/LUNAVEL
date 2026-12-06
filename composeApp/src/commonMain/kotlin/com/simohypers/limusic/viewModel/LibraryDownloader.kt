@@ -58,8 +58,9 @@ internal class LibraryDownloader : KoinComponent {
                 if (whole) {
                     run()
                 } else {
-                    picked.forEach { keepPlaylist(it) }
-                    true
+                    picked.forEach { keepPlaylist(it, onlyIfKept = true) }
+                    // A bot check cut it short: try again next launch, not tomorrow.
+                    PlaybackRefusals.blocked.value == null
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -100,7 +101,7 @@ internal class LibraryDownloader : KoinComponent {
         // Downloaded playlists outside the library: songs added to them come down too.
         // ponytail: these don't count toward a complete pass, so one deleted on YouTube can't rerun the
         // whole library every launch; a network blip skips them for a day.
-        downloadedPlaylistIds().filter { it !in kept }.forEach { keepPlaylist(it) }
+        downloadedPlaylistIds().filter { it !in kept }.forEach { keepPlaylist(it, onlyIfKept = true) }
         localPlaylistRepository.getAllLocalPlaylists().first().forEach { playlist ->
             if (playlist.downloadState != STATE_DOWNLOADED) localPlaylistRepository.updateLocalPlaylistDownloadState(STATE_DOWNLOADED, playlist.id)
             downloadHandler.downloadTracks(localPlaylistRepository.getFullPlaylistTracks(playlist.id))
@@ -118,8 +119,14 @@ internal class LibraryDownloader : KoinComponent {
             .filter { !it.isRadioPlaylistId() }
             .distinct()
 
-    /** Reads the playlist to its last page, stores that list on its row and queues the songs. */
-    private suspend fun keepPlaylist(id: String): Boolean {
+    /**
+     * Reads the playlist to its last page, stores that list on its row and queues the songs.
+     * [onlyIfKept]: a refresh of an already downloaded playlist, dropped if its download was removed meanwhile.
+     */
+    private suspend fun keepPlaylist(
+        id: String,
+        onlyIfKept: Boolean = false,
+    ): Boolean {
         delay(GAP_MS)
         if (PlaybackRefusals.blocked.value != null) return false
         val (browse, firstToken) = playlistRepository.getPlaylistData(id, getString(Res.string.view_count)).firstOrNull()?.data ?: return false
@@ -136,6 +143,7 @@ internal class LibraryDownloader : KoinComponent {
             token = next
         }
         val existing = playlistRepository.getPlaylist(browse.id).first()
+        if (onlyIfKept && existing?.downloadState != STATE_DOWNLOADED) return true
         playlistRepository.insertAndReplacePlaylist(
             (existing ?: browse.toPlaylistEntity()).copy(tracks = tracks.toListVideoId(), trackCount = tracks.size),
         )
