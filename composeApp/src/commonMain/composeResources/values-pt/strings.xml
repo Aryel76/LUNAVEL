@@ -1149,4 +1149,7 @@
     <string name="comment_posted">Publicado. Aparecerá na próxima vez que os comentários carregarem.</string>
     <string name="comment_delete_failed">Não foi possível eliminar. Verifica a tua ligação e tenta novamente.</string>
     <string name="comment_gone">Esse comentário já não existe.</string>
+    <string name="keep_updated">Manter atualizada</string>
+    <string name="keep_updated_description">As músicas que lhe forem adicionadas também são descarregadas, com uma verificação por dia</string>
+    <string name="keep_updated_by_library">Ativado enquanto a opção «Manter a biblioteca descarregada» estiver ativa</string>
 </resources>
