@@ -132,7 +132,7 @@ internal class DownloadUtils(
             // instead, and let DownloadManager mark the download failed for the true reason.
             // Refused once this run: the downloader's retries would only ask again for the same no.
             // Pushed back on altogether: ask nothing until the user resumes.
-            PlaybackRefusals.blocked.value?.let { throw java.io.IOException("YouTube pushed back: $it") }
+            PlaybackRefusals.blocked.value?.let { throw PushedBackException(it) }
             PlaybackRefusals.reasonFor(mediaId)?.let {
                 throw java.io.IOException("YouTube refused $mediaId: $it")
             }
@@ -450,7 +450,8 @@ internal class DownloadUtils(
         error: Exception?,
     ): String {
         val chain = generateSequence(error as Throwable?) { it.cause }.take(8).toList()
-        val youtube = PlaybackRefusals.reasonFor(id) ?: PlaybackRefusals.blocked.value
+        // The block's reason only when the block failed this song, not a full disk that failed meanwhile.
+        val youtube = PlaybackRefusals.reasonFor(id) ?: chain.firstNotNullOfOrNull { (it as? PushedBackException)?.reason }
         val code = chain.firstNotNullOfOrNull { (it as? HttpDataSource.InvalidResponseCodeException)?.responseCode }
         return when {
             youtube != null -> context.getString(R.string.download_error_youtube, youtube)
@@ -734,3 +735,8 @@ internal class DownloadUtils(
 private class NoStreamException(
     videoId: String,
 ) : java.io.IOException("Failed to resolve stream URL for $videoId")
+
+/** Downloads are paused because YouTube pushed back on the IP ([PlaybackRefusals.blocked]), with what it said. */
+private class PushedBackException(
+    val reason: String,
+) : java.io.IOException("YouTube pushed back: $reason")
