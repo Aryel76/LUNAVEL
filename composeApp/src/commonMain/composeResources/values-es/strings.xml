@@ -1147,4 +1147,9 @@
     <string name="comment_posted">Publicado. Se mostrará la siguiente vez que los comentarios carguen.</string>
     <string name="comment_delete_failed">No se pudo eliminar. Revisa tu conexión e intenta otra vez.</string>
     <string name="comment_gone">Ese comentario ya no existe.</string>
+    <string name="keep_updated">Mantener actualizada</string>
+    <string name="keep_updated_description">Canciones añadidas a esta se descargan también, se revisa una vez al día</string>
+    <string name="keep_updated_by_library">Activo mientras Mantener la biblioteca descargada esta activo</string>
+    <string name="pause_at_zero_volume">Pausar al 0% de volumen</string>
+    <string name="pause_at_zero_volume_hint">Bajar todo el volumen pausa, subir el volumen continua reproduciendo.</string>
 </resources>
