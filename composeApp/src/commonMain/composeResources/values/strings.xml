@@ -54,6 +54,9 @@
     <string name="download_progress_text">%1$d of %2$d songs on this phone</string>
     <string name="download_kept_note">Songs other downloads hold stay</string>
     <string name="download_missing_rereads">Also gets songs added since</string>
+    <string name="keep_updated">Keep updated</string>
+    <string name="keep_updated_description">Songs added to it download too, checked once a day</string>
+    <string name="keep_updated_by_library">On while Keep library downloaded is on</string>
     <string name="download_missing">Download missing</string>
     <string name="downloading_progress">Downloading %1$d of %2$d</string>
     <string name="download_progress_short">%1$d of %2$d</string>
