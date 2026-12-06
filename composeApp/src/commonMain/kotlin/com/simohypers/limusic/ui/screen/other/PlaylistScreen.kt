@@ -340,6 +340,8 @@ fun PlaylistScreen(
                                                         tint = if (sorted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                                     )
                                                 }
+                                                val keepUpdated by remember(data.id) { viewModel.keepUpdated(data.id) }.collectAsStateWithLifecycle(false)
+                                                val keepLibrary by remember { viewModel.keepLibraryDownloaded }.collectAsStateWithLifecycle(false)
                                                 CollectionDownloadButton(
                                                     download = download,
                                                     title = data.title,
@@ -348,6 +350,9 @@ fun PlaylistScreen(
                                                     onRemove = viewModel::removeDownload,
                                                     onDownloadMissing = viewModel::downloadMissing,
                                                     rereadsList = true,
+                                                    keepUpdated = keepUpdated,
+                                                    keepUpdatedByLibrary = keepLibrary,
+                                                    onKeepUpdated = { viewModel.setKeepUpdated(data.id, it) },
                                                 )
                                             }
                                             // Nothing to save: your own playlists and Liked Music are yours already.

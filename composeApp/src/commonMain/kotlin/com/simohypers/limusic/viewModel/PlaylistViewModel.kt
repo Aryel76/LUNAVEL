@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.singleOrNull
@@ -739,9 +740,21 @@ class PlaylistViewModel(
         viewModelScope.launch {
             playlistRepository.updatePlaylistDownloadState(entity.id, STATE_NOT_DOWNLOADED)
             _playlistEntity.update { it?.copy(downloadState = STATE_NOT_DOWNLOADED) }
+            dataStoreManager.putString(keepUpdatedKey(entity.id), "")
             downloadUtils.releaseDownloads(entity.tracks.orEmpty())
             makeToast(getString(Res.string.removed_download))
         }
+    }
+
+    fun keepUpdated(id: String): Flow<Boolean> = dataStoreManager.getString(keepUpdatedKey(id)).map { it == DataStoreManager.TRUE }
+
+    val keepLibraryDownloaded: Flow<Boolean> = dataStoreManager.keepLibraryDownloaded.map { it == DataStoreManager.TRUE }
+
+    fun setKeepUpdated(
+        id: String,
+        on: Boolean,
+    ) {
+        viewModelScope.launch { dataStoreManager.putString(keepUpdatedKey(id), if (on) DataStoreManager.TRUE else "") }
     }
 
     /**
