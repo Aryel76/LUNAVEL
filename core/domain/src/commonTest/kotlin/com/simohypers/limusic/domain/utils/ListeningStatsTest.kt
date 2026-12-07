@@ -101,4 +101,10 @@ class ListeningStatsTest {
         assertEquals(-50, change(50, 100))
         assertEquals(null, change(50, 0))
     }
+
+    @Test
+    fun heatShadesByShareOfTheBusiestCell() {
+        assertEquals(listOf(0, 1, 1, 2, 3, 4, 4), listOf(0L, 1L, 25L, 26L, 75L, 100L, 150L).map { heat(it, 100) })
+        assertEquals(0, heat(10, 0))
+    }
 }
