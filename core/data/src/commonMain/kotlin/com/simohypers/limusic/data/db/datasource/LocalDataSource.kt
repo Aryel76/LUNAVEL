@@ -107,7 +107,13 @@ internal class LocalDataSource(
 
     // ===== Clear listening history + drop orphaned songs =====
 
-    suspend fun deleteAllPlaybackEvents() = databaseDao.deleteAllPlaybackEvents()
+    suspend fun deleteAllListens() = databaseDao.deleteAllListens()
+
+    suspend fun saveListen(
+        videoId: String,
+        playedAt: Long,
+        secs: Long,
+    ) = databaseDao.saveListen(videoId, playedAt, secs)
 
     suspend fun deleteUnfollowedArtists() = databaseDao.deleteUnfollowedArtists()
 

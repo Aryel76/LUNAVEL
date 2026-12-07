@@ -3,6 +3,7 @@ package com.simohypers.limusic.data.mediaservice
 import com.simohypers.limusic.domain.mediaservice.queue.twinPositionMs
 import com.simohypers.limusic.domain.mediaservice.queue.switchVersion
 import com.simohypers.limusic.domain.mediaservice.queue.learnTwin
+import com.simohypers.limusic.domain.mediaservice.Listen
 import com.simohypers.limusic.domain.mediaservice.WatchTime
 import kotlin.math.roundToInt
 import android.annotation.SuppressLint
@@ -118,6 +119,7 @@ import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.singleOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -264,6 +266,7 @@ internal class MediaServiceHandlerImpl(
 
     /** The play being heard, for its watch time. */
     private var watch: WatchTime? = null
+    private var listen: Listen? = null
     private var registerJob: Job? = null
 
     private var progressJob: Job? = null
@@ -637,6 +640,8 @@ internal class MediaServiceHandlerImpl(
      * own, so a replay never folds into the play before it (desktop #764).
      */
     private fun newPlay(videoId: String) {
+        listen?.let { saveListen(it, it.flush()) }
+        listen = Listen(videoId)
         val now = SystemClock.elapsedRealtime()
         sendWatchTime(watch?.close(now))
         val w = WatchTime(now)
@@ -653,6 +658,17 @@ internal class MediaServiceHandlerImpl(
                 // Still this play: the ping can take long enough for the next one to have started.
                 if (status in 200..299 && watch === w) ping.watchtimeUrl?.let { w.arm(it, ping.cpn) }
             }
+    }
+
+    /** Writes [secs] heard to [l]'s row in the listening log, when a call on it returned some. */
+    private fun saveListen(
+        l: Listen,
+        secs: Long?,
+    ) {
+        val at = l.playedAt ?: return
+        secs ?: return
+        // Not a child of the scope: release cancels it, and a save already on its way must land.
+        coroutineScope.launch(NonCancellable) { songRepository.saveListen(l.videoId, at, secs) }
     }
 
     private fun sendWatchTime(report: WatchTime.Report?) {
@@ -742,6 +758,16 @@ internal class MediaServiceHandlerImpl(
                     lastTick = TimeSource.Monotonic.markNow()
                     _simpleMediaState.value = SimpleMediaState.Progress(player.currentPosition)
                     watch?.tick(player.currentPosition / 1000.0)
+                    listen?.let {
+                        val secs =
+                            it.tick(
+                                pos = player.currentPosition / 1000.0,
+                                duration = player.duration / 1000.0,
+                                wall = tickIntervalMs / 1000.0,
+                                nowSecs = System.currentTimeMillis() / 1000,
+                            )
+                        saveListen(it, secs)
+                    }
                     sinceLastPositionSaveMs += tickIntervalMs
                     if (sinceLastPositionSaveMs >= positionPersistIntervalMs) {
                         sinceLastPositionSaveMs = 0
@@ -1713,6 +1739,16 @@ internal class MediaServiceHandlerImpl(
             // Save state first
             mayBeSaveRecentSong(true)
             mayBeSavePlaybackState()
+            // Blocking, like the queue save above. Caught here: a failed history write must not skip
+            // the teardown below.
+            listen?.let { l ->
+                val at = l.playedAt
+                val secs = l.flush()
+                if (at != null && secs != null) {
+                    runCatching { runBlocking { songRepository.saveListen(l.videoId, at, secs) } }
+                        .onFailure { Logger.e(TAG, "final listen save failed: ${it.message}") }
+                }
+            }
 
             // Stop and release player
             player.removeListener(this)
@@ -1810,6 +1846,7 @@ internal class MediaServiceHandlerImpl(
             stopProgressUpdate()
             mayBeSaveRecentSong()
             mayBeSavePlaybackState()
+            listen?.let { saveListen(it, it.flush()) }
             // A pause or the queue's end, not a rebuffer: report what was heard.
             if (!player.playWhenReady || player.playbackState == PlayerConstants.STATE_ENDED) {
                 sendWatchTime(watch?.pause(SystemClock.elapsedRealtime()))
