@@ -119,6 +119,7 @@ import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.singleOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -666,7 +667,8 @@ internal class MediaServiceHandlerImpl(
     ) {
         val at = l.playedAt ?: return
         secs ?: return
-        coroutineScope.launch { songRepository.saveListen(l.videoId, at, secs) }
+        // Not a child of the scope: release cancels it, and a save already on its way must land.
+        coroutineScope.launch(NonCancellable) { songRepository.saveListen(l.videoId, at, secs) }
     }
 
     private fun sendWatchTime(report: WatchTime.Report?) {
@@ -1737,11 +1739,15 @@ internal class MediaServiceHandlerImpl(
             // Save state first
             mayBeSaveRecentSong(true)
             mayBeSavePlaybackState()
-            // Blocking, like the queue save above: the scope is cancelled below.
+            // Blocking, like the queue save above. Caught here: a failed history write must not skip
+            // the teardown below.
             listen?.let { l ->
                 val at = l.playedAt
                 val secs = l.flush()
-                if (at != null && secs != null) runBlocking { songRepository.saveListen(l.videoId, at, secs) }
+                if (at != null && secs != null) {
+                    runCatching { runBlocking { songRepository.saveListen(l.videoId, at, secs) } }
+                        .onFailure { Logger.e(TAG, "final listen save failed: ${it.message}") }
+                }
             }
 
             // Stop and release player
