@@ -28,6 +28,10 @@ happen again, and a screen recording for anything visual, help the most.
 If a bug is labelled `needs-info`, it is waiting on you. With no reply for three
 weeks it closes by itself; comment and it reopens.
 
+A report with nothing to go on (no steps, no version, a one-line "it doesn't
+work") is closed with a note asking for a new one through the form. That is not
+a no to the bug: a new report with the details gets looked at like any other.
+
 ## Getting set up
 
 Needs JDK 21 and the Android SDK. The build and the optional Last.fm keys are in
@@ -70,7 +74,11 @@ Run the tests of every module you touched. None of them need the network.
 - **Say why.** The description says what problem it fixes, not only what the
   code does.
 - **Say what you tested, and on which phone.** "Played a playlist with shuffle
-  on, Pixel 7, Android 15" is worth more than a description of the code.
+  on, Pixel 7, Android 15" is worth more than a description of the code. A PR
+  that was never run on a phone is closed without a review.
+- **Own every line.** You should be able to explain any change in your PR when
+  asked. A PR whose code would need rewriting to merge is closed rather than
+  fixed up over rounds of review; the issue stays open for another try.
 - **Used AI to write the code? Say which model.** AI-assisted PRs are welcome,
   but the description has to name the model that wrote the code (for example
   "Claude Opus 5.5" or "GPT-5"), not just "AI".
