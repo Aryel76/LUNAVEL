@@ -220,7 +220,6 @@ import limusic.composeapp.generated.resources.backup_frequency
 import limusic.composeapp.generated.resources.balance_media_loudness
 import limusic.composeapp.generated.resources.cancel
 import limusic.composeapp.generated.resources.change
-import limusic.composeapp.generated.resources.change_language_warning
 import limusic.composeapp.generated.resources.clear
 import limusic.composeapp.generated.resources.clear_canvas_cache
 import limusic.composeapp.generated.resources.clear_downloaded_cache
@@ -381,7 +380,6 @@ import limusic.composeapp.generated.resources.sticky_shuffle
 import limusic.composeapp.generated.resources.sticky_shuffle_hint
 import limusic.composeapp.generated.resources.shuffle_whole_queue
 import limusic.composeapp.generated.resources.shuffle_whole_queue_hint
-import limusic.composeapp.generated.resources.warning
 import limusic.composeapp.generated.resources.weekly
 import limusic.composeapp.generated.resources.youtube_account
 
@@ -673,19 +671,8 @@ fun SettingScreen(
                                             confirm =
                                                 runBlocking { getString(Res.string.change) } to { state ->
                                                     val code = SUPPORTED_LANGUAGE.getCodeFromLanguage(state.selectOne?.getSelected() ?: "English")
-                                                    viewModel.setBasicAlertData(
-                                                        SettingBasicAlertState(
-                                                            title = runBlocking { getString(Res.string.warning) },
-                                                            message = runBlocking { getString(Res.string.change_language_warning) },
-                                                            confirm =
-                                                                runBlocking { getString(Res.string.change) } to {
-                                                                    sharedViewModel.activityRecreate()
-                                                                    viewModel.setBasicAlertData(null)
-                                                                    viewModel.changeLanguage(code)
-                                                                },
-                                                            dismiss = runBlocking { getString(Res.string.cancel) },
-                                                        ),
-                                                    )
+                                                    sharedViewModel.activityRecreate()
+                                                    viewModel.changeLanguage(code)
                                                 },
                                             dismiss = runBlocking { getString(Res.string.cancel) },
                                         ),
