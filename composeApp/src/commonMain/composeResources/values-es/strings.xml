@@ -1151,4 +1151,5 @@
     <string name="keep_updated_by_library">Activo mientras Mantener la biblioteca descargada esta activo</string>
     <string name="pause_at_zero_volume">Pausar al 0% de volumen</string>
     <string name="pause_at_zero_volume_hint">Bajar todo el volumen pausa, subir el volumen continua reproduciendo.</string>
+    <string name="playback_bot_check">YouTube está bloqueando canciones en esta red por ahora. Intenta otra vez en un minuto o cambia entre Wi-Fi y datos mobiles.</string>
 </resources>
