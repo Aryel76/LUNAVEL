@@ -49,13 +49,11 @@ import com.simohypers.limusic.ui.icon.Add
 import com.simohypers.limusic.ui.icon.ArrowForwardIos
 import com.simohypers.limusic.ui.icon.DownloadForOffline
 import com.simohypers.limusic.ui.icon.Favorite
-import com.simohypers.limusic.ui.icon.Insights
 import com.simohypers.limusic.ui.icon.PeopleAlt
 import com.simohypers.limusic.ui.icon.LimusicIcons
 import com.simohypers.limusic.ui.icon.TrendingUp
 import com.simohypers.limusic.ui.navigation.destination.list.PlaylistDestination
 import com.simohypers.limusic.ui.navigation.destination.library.LibraryDynamicPlaylistDestination
-import com.simohypers.limusic.ui.navigation.destination.library.StatsDestination
 import com.simohypers.limusic.ui.screen.library.LibraryDynamicPlaylistType
 import com.simohypers.limusic.ui.theme.typo
 import org.jetbrains.compose.resources.pluralStringResource
@@ -69,7 +67,6 @@ import limusic.composeapp.generated.resources.liked_songs_count
 import limusic.composeapp.generated.resources.most_played
 import limusic.composeapp.generated.resources.new_playlist
 import limusic.composeapp.generated.resources.see_all
-import limusic.composeapp.generated.resources.stats_title
 
 /**
  * The four collections at the top of the All tab, two by two: an icon that says what each holds,
@@ -129,13 +126,6 @@ fun LibraryTilingBox(
                 onClick = onOpenArtists,
             )
         }
-        QuickTile(
-            icon = LimusicIcons.Insights,
-            title = stringResource(Res.string.stats_title),
-            countText = null,
-            cover = null,
-            modifier = Modifier.fillMaxWidth(),
-        ) { navController.navigate(StatsDestination) }
     }
 }
 

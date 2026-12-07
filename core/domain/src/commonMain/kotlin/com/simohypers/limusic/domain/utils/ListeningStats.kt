@@ -264,6 +264,12 @@ fun busiest(hours: List<Long>): Pair<Int, Int>? {
     return days.indexOf(days.max()) to byHour.indexOf(byHour.max())
 }
 
+/** 0 for nothing, else 1-4 by the cell's share of the busiest one: the heatmap's five shades. */
+fun heat(
+    secs: Long,
+    max: Long,
+): Int = if (secs <= 0 || max <= 0) 0 else minOf(4, kotlin.math.ceil(secs * 4.0 / max).toInt())
+
 enum class Daypart(
     val from: Int,
     val to: Int,

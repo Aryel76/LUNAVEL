@@ -1020,6 +1020,8 @@
     <string name="stats_persona_evening">Evening listener</string>
     <string name="stats_persona_night">Night owl</string>
     <string name="stats_persona_hint">You listen most between %1$s and %2$s.</string>
+    <string name="stats_less">Less</string>
+    <string name="stats_more">More</string>
     <string name="stats_nothing_in_range">Nothing played in this period.</string>
     <string name="stats_empty_title">Your stats start here</string>
     <string name="stats_empty">Play a few songs and this page fills in with what you listen to, when, and for how long.</string>

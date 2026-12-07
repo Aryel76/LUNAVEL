@@ -2,9 +2,13 @@ package com.simohypers.limusic.ui.screen.library
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,7 +40,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +60,7 @@ import com.simohypers.limusic.domain.utils.StatsRange
 import com.simohypers.limusic.domain.utils.busiest
 import com.simohypers.limusic.domain.utils.change
 import com.simohypers.limusic.domain.utils.dayparts
+import com.simohypers.limusic.domain.utils.heat
 import com.simohypers.limusic.domain.utils.toSongEntity
 import com.simohypers.limusic.ui.component.CenterLoadingBox
 import com.simohypers.limusic.ui.component.Chip
@@ -67,9 +76,13 @@ import com.simohypers.limusic.ui.icon.History
 import com.simohypers.limusic.ui.icon.Insights
 import com.simohypers.limusic.ui.icon.LibraryMusic
 import com.simohypers.limusic.ui.icon.LimusicIcons
+import com.simohypers.limusic.ui.icon.Moon
 import com.simohypers.limusic.ui.icon.PeopleAlt
 import com.simohypers.limusic.ui.icon.PlayCircle
 import com.simohypers.limusic.ui.icon.QueueMusic
+import com.simohypers.limusic.ui.icon.Sun
+import com.simohypers.limusic.ui.icon.Sunrise
+import com.simohypers.limusic.ui.icon.Sunset
 import com.simohypers.limusic.ui.navigation.destination.list.AlbumDestination
 import com.simohypers.limusic.ui.navigation.destination.list.ArtistDestination
 import com.simohypers.limusic.ui.screen.home.CoverCard
@@ -100,12 +113,14 @@ import limusic.composeapp.generated.resources.stats_empty
 import limusic.composeapp.generated.resources.stats_empty_title
 import limusic.composeapp.generated.resources.stats_hours
 import limusic.composeapp.generated.resources.stats_hours_minutes
+import limusic.composeapp.generated.resources.stats_less
 import limusic.composeapp.generated.resources.stats_listened_all
 import limusic.composeapp.generated.resources.stats_listened_month
 import limusic.composeapp.generated.resources.stats_listened_week
 import limusic.composeapp.generated.resources.stats_listened_year
 import limusic.composeapp.generated.resources.stats_minutes
 import limusic.composeapp.generated.resources.stats_monthly_average
+import limusic.composeapp.generated.resources.stats_more
 import limusic.composeapp.generated.resources.stats_new_songs
 import limusic.composeapp.generated.resources.stats_nothing_in_range
 import limusic.composeapp.generated.resources.stats_on_device
@@ -137,6 +152,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.atan2
+import kotlin.math.round
 
 private val RANGES =
     listOf(
@@ -146,13 +163,22 @@ private val RANGES =
         StatsRange.ALL to Res.string.stats_range_all,
     )
 
+private class Part(
+    val label: StringResource,
+    val persona: StringResource,
+    val icon: ImageVector,
+)
+
 private val PARTS =
     mapOf(
-        Daypart.MORNING to (Res.string.stats_daypart_morning to Res.string.stats_persona_morning),
-        Daypart.AFTERNOON to (Res.string.stats_daypart_afternoon to Res.string.stats_persona_afternoon),
-        Daypart.EVENING to (Res.string.stats_daypart_evening to Res.string.stats_persona_evening),
-        Daypart.NIGHT to (Res.string.stats_daypart_night to Res.string.stats_persona_night),
+        Daypart.MORNING to Part(Res.string.stats_daypart_morning, Res.string.stats_persona_morning, LimusicIcons.Sunrise),
+        Daypart.AFTERNOON to Part(Res.string.stats_daypart_afternoon, Res.string.stats_persona_afternoon, LimusicIcons.Sun),
+        Daypart.EVENING to Part(Res.string.stats_daypart_evening, Res.string.stats_persona_evening, LimusicIcons.Sunset),
+        Daypart.NIGHT to Part(Res.string.stats_daypart_night, Res.string.stats_persona_night, LimusicIcons.Moon),
     )
+
+/** The heatmap's rows, Monday first (0 = Sunday), as on desktop. */
+private val WEEK = listOf(1, 2, 3, 4, 5, 6, 0)
 
 /**
  * Desktop's stats page (#396): how much, what and when, from the listening log. The Recap is
@@ -214,7 +240,7 @@ fun StatsScreen(
                             item(key = "artists") {
                                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
                                     itemsIndexed(s.topArtists, key = { i, a -> "$i:${a.name}" }) { _, a ->
-                                        CoverCard(a.thumbnail, a.name, listened(a.secs), Modifier.width(136.dp), round = true) {
+                                        CoverCard(a.thumbnail, a.name, listened(a.secs), Modifier.width(136.dp), round = true, titleMinLines = 2) {
                                             a.id?.let { navController.navigate(ArtistDestination(it)) }
                                         }
                                     }
@@ -250,7 +276,7 @@ fun StatsScreen(
                             item(key = "albums") {
                                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
                                     itemsIndexed(s.topAlbums, key = { _, al -> al.id }) { _, al ->
-                                        CoverCard(al.thumbnail, al.title, al.artist, Modifier.width(150.dp)) {
+                                        CoverCard(al.thumbnail, al.title, al.artist, Modifier.width(150.dp), titleMinLines = 2) {
                                             navController.navigate(AlbumDestination(al.id))
                                         }
                                     }
@@ -313,6 +339,12 @@ private fun date(
     }
 
 private fun hour(h: Int) = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(LocalTime.of(h % 24, 0))
+
+/** [day] counted from 0 = Sunday. */
+private fun weekday(
+    day: Int,
+    style: TextStyle,
+) = DayOfWeek.of(if (day == 0) 7 else day).getDisplayName(style, Locale.getDefault()).replaceFirstChar { it.titlecase() }
 
 @Composable
 private fun Hero(
@@ -436,20 +468,74 @@ private fun Activity(s: ListeningStats) {
     Heading(LimusicIcons.Insights, Res.string.stats_activity)
     Column(Modifier.padding(horizontal = 16.dp)) {
         val peak = s.bars.maxByOrNull { it.secs }?.takeIf { it.secs > 0 }
+        // The bar under a tap or a drag, said where the facts are: above the chart, since the
+        // finger and hand cover what's below. Tapping it again goes back to the facts.
+        var picked by remember(s.bars) { mutableStateOf<Int?>(null) }
+        if (s.plays > 0) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                val b = picked?.let(s.bars::getOrNull)
+                if (b != null) {
+                    val d = b.date.toJava()
+                    Fact(
+                        if (s.monthly) date(d, true) else DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(d),
+                        listened(b.secs),
+                        null,
+                        Modifier.weight(1f),
+                    )
+                } else {
+                    Fact(
+                        stringResource(if (s.monthly) Res.string.stats_monthly_average else Res.string.stats_daily_average),
+                        listened(s.secs / s.bars.size.coerceAtLeast(1)),
+                        null,
+                        Modifier.weight(1f),
+                    )
+                    if (peak != null) {
+                        Fact(
+                            stringResource(if (s.monthly) Res.string.stats_busiest_month else Res.string.stats_busiest_day),
+                            date(peak.date.toJava(), s.monthly),
+                            listened(peak.secs),
+                            Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
         val bar = MaterialTheme.colorScheme.primary
         val empty = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+        val lit = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
         // The bars as words for a screen reader, empty periods included.
         val spoken = s.bars.map { "${date(it.date.toJava(), s.monthly)}: ${listened(it.secs)}" }.joinToString(", ")
-        Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = spoken }) {
+        val touch =
+            if (s.plays > 0 && s.bars.isNotEmpty()) {
+                Modifier
+                    .pointerInput(s.bars) {
+                        detectTapGestures { o ->
+                            val i = (o.x / size.width * s.bars.size).toInt().coerceIn(0, s.bars.lastIndex)
+                            picked = if (picked == i) null else i
+                        }
+                    }.pointerInput(s.bars) {
+                        val at = { x: Float -> (x / size.width * s.bars.size).toInt().coerceIn(0, s.bars.lastIndex) }
+                        detectHorizontalDragGestures(onDragStart = { picked = at(it.x) }) { change, _ -> picked = at(change.position.x) }
+                    }
+            } else {
+                Modifier
+            }
+        Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = spoken }.then(touch)) {
             val n = s.bars.size.coerceAtLeast(1)
             val slot = size.width / n
             val gap = (slot * 0.25f).coerceAtMost(6.dp.toPx())
             val max = (peak?.secs ?: 1).toFloat()
+            val chosen = picked
             s.bars.forEachIndexed { i, b ->
+                if (i == chosen) {
+                    drawRoundRect(lit, Offset(i * slot, 0f), Size(slot, size.height), CornerRadius(minOf(6.dp.toPx(), slot / 2)))
+                }
                 // A day with nothing is a stub, so the gaps read as gaps and not as missing bars.
                 val h = if (b.secs > 0) (b.secs / max * size.height).coerceAtLeast(3.dp.toPx()) else 2.dp.toPx()
+                // Full strength for the picked bar, or the busiest one while nothing is picked.
+                val alpha = if (chosen == null) (if (b == peak) 1f else 0.6f) else (if (i == chosen) 1f else 0.35f)
                 drawRoundRect(
-                    color = if (b.secs > 0) bar.copy(alpha = if (b == peak) 1f else 0.6f) else empty,
+                    color = if (b.secs > 0) bar.copy(alpha = alpha) else empty,
                     topLeft = Offset(i * slot + gap / 2, size.height - h),
                     size = Size(slot - gap, h),
                     cornerRadius = CornerRadius(minOf(4.dp.toPx(), (slot - gap) / 2)),
@@ -474,23 +560,6 @@ private fun Activity(s: ListeningStats) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 12.dp),
             )
-        } else {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                Fact(
-                    stringResource(if (s.monthly) Res.string.stats_monthly_average else Res.string.stats_daily_average),
-                    listened(s.secs / s.bars.size.coerceAtLeast(1)),
-                    null,
-                    Modifier.weight(1f),
-                )
-                if (peak != null) {
-                    Fact(
-                        stringResource(if (s.monthly) Res.string.stats_busiest_month else Res.string.stats_busiest_day),
-                        date(peak.date.toJava(), s.monthly),
-                        listened(peak.secs),
-                        Modifier.weight(1f),
-                    )
-                }
-            }
         }
     }
 }
@@ -518,56 +587,209 @@ private fun WhenYouListen(s: ListeningStats) {
     val total = parts.values.sum()
     if (total <= 0) return
     Heading(LimusicIcons.History, Res.string.stats_when)
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val top = parts.maxBy { it.value }.key
-        Text(
-            stringResource(PARTS.getValue(top).second),
-            style = typo().titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Dayparts(parts, total)
+        Hours(s.hours)
+    }
+}
+
+/**
+ * Desktop's daypart donut: the day in four, the part in focus (the biggest, or the one tapped)
+ * named in the middle, and what the biggest makes you underneath.
+ */
+@Composable
+private fun Dayparts(
+    parts: Map<Daypart, Long>,
+    total: Long,
+) {
+    val top = parts.maxBy { it.value }.key
+    var focus by remember(parts) { mutableStateOf(top) }
+    val primary = MaterialTheme.colorScheme.primary
+    // Desktop's four shades of the accent: toward the text for morning, the accent itself for the
+    // afternoon, then sinking into the page for evening and night.
+    val colors =
+        mapOf(
+            Daypart.MORNING to lerp(MaterialTheme.colorScheme.onSurface, primary, 0.55f),
+            Daypart.AFTERNOON to primary,
+            Daypart.EVENING to lerp(MaterialTheme.colorScheme.background, primary, 0.7f),
+            Daypart.NIGHT to lerp(MaterialTheme.colorScheme.background, primary, 0.45f),
         )
+    val share = { p: Daypart -> "${round(parts.getValue(p) * 100.0 / total).toInt()}%" }
+    Column(Modifier.fillMaxWidth().clip(rounded(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(144.dp).pointerInput(parts) {
+                    detectTapGestures { o ->
+                        // Degrees clockwise from 12 o'clock, where the ring starts.
+                        val deg = (Math.toDegrees(atan2(o.y - size.height / 2.0, o.x - size.width / 2.0)) + 450) % 360
+                        var end = 0.0
+                        Daypart.entries
+                            .firstOrNull { p ->
+                                end += parts.getValue(p) * 360.0 / total
+                                deg < end
+                            }?.let { focus = it }
+                    }
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    // The part in focus stands out past the others' outer edge by `pop`.
+                    val pop = 5.dp.toPx()
+                    val ring = (size.minDimension / 2 - pop) * 0.38f
+                    val drawn = parts.values.count { it > 0 }
+                    val gap = if (drawn > 1) Math.toDegrees(3.dp.toPx() / (size.minDimension / 2.0 - pop - ring / 2)).toFloat() else 0f
+                    var start = -90f
+                    Daypart.entries.forEach { p ->
+                        val sweep = parts.getValue(p) * 360f / total
+                        if (sweep > 0f) {
+                            val width = if (p == focus) ring + pop else ring
+                            val inset = if (p == focus) width / 2 else ring / 2 + pop
+                            drawArc(
+                                color = colors.getValue(p),
+                                startAngle = start + gap / 2,
+                                sweepAngle = (sweep - gap).coerceAtLeast(0.5f),
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = Size(size.width - 2 * inset, size.height - 2 * inset),
+                                style = Stroke(width),
+                            )
+                        }
+                        start += sweep
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(share(focus), style = typo().headlineSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        stringResource(PARTS.getValue(focus).label),
+                        style = typo().bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Text(listened(parts.getValue(focus)), style = typo().labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Daypart.entries.forEach { p ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(rounded(8.dp))
+                            .background(if (p == focus) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f) else Color.Transparent)
+                            .clickable { focus = p }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(10.dp).clip(rounded(3.dp)).background(colors.getValue(p)))
+                        Text(
+                            stringResource(PARTS.getValue(p).label),
+                            style = typo().bodySmall,
+                            color = if (p == focus) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        )
+                        Text(share(p), style = typo().bodySmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(PARTS.getValue(top).icon, null, tint = primary, modifier = Modifier.size(18.dp))
+            Text(
+                stringResource(PARTS.getValue(top).persona),
+                style = typo().titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
         Text(
             stringResource(Res.string.stats_persona_hint, hour(top.from), hour(top.to)),
             style = typo().bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
         )
-        Daypart.entries.forEach { part ->
-            val share = parts.getValue(part).toFloat() / total
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(PARTS.getValue(part).first),
-                    style = typo().bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.width(88.dp),
-                )
-                Box(Modifier.weight(1f).height(8.dp).clip(rounded(4.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(share)
-                            .height(8.dp)
-                            .clip(rounded(4.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (part == top) 1f else 0.6f)),
-                    )
-                }
-                Text(
-                    "${(share * 100).toInt()}%",
-                    style = typo().bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(44.dp),
-                )
-            }
-        }
-        busiest(s.hours)?.let { (day, h) ->
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                Fact(
-                    stringResource(Res.string.stats_busiest_weekday),
-                    DayOfWeek.of(if (day == 0) 7 else day).getDisplayName(TextStyle.FULL, Locale.getDefault()).replaceFirstChar { it.titlecase() },
-                    null,
-                    Modifier.weight(1f),
-                )
+    }
+}
+
+/**
+ * Desktop's heatmap: a week of hours, Monday on top, each cell shaded by how much was heard then.
+ * A tapped cell's day, hour and time take the busiest facts' place above it until tapped again.
+ */
+@Composable
+private fun Hours(hours: List<Long>) {
+    if (hours.size < 7 * 24) return
+    var picked by remember(hours) { mutableStateOf<Int?>(null) }
+    val max = hours.max()
+    Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp)) {
+        val p = picked
+        if (p != null) {
+            Fact("${weekday(p / 24, TextStyle.FULL)}, ${hour(p % 24)}", listened(hours[p]), null, Modifier.weight(1f))
+        } else {
+            busiest(hours)?.let { (day, h) ->
+                Fact(stringResource(Res.string.stats_busiest_weekday), weekday(day, TextStyle.FULL), null, Modifier.weight(1f))
                 Fact(stringResource(Res.string.stats_busiest_hour), hour(h), null, Modifier.weight(1f))
             }
         }
+    }
+    val primary = MaterialTheme.colorScheme.primary
+    val shades = listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) + listOf(0.25f, 0.5f, 0.75f, 1f).map { primary.copy(alpha = it) }
+    val outline = MaterialTheme.colorScheme.onSurface
+    // Each weekday's total for a screen reader; the cells one by one would be 168 stops.
+    val spoken = WEEK.map { d -> "${weekday(d, TextStyle.FULL)}: ${listened(hours.subList(d * 24, d * 24 + 24).sum())}" }.joinToString(", ")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val label = 36.dp
+        val gap = 3.dp
+        val grid = maxWidth - label
+        val cell = (grid - gap * 23) / 24
+        Column {
+            Row {
+                Column(Modifier.width(label), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    WEEK.forEach { d ->
+                        Box(Modifier.height(cell), contentAlignment = Alignment.CenterStart) {
+                            Text(weekday(d, TextStyle.SHORT), style = typo().labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                }
+                Canvas(
+                    Modifier
+                        .width(grid)
+                        .height(cell * 7 + gap * 6)
+                        .semantics { contentDescription = spoken }
+                        .pointerInput(hours) {
+                            detectTapGestures { o ->
+                                val step = (cell + gap).toPx()
+                                val i = WEEK[(o.y / step).toInt().coerceIn(0, 6)] * 24 + (o.x / step).toInt().coerceIn(0, 23)
+                                picked = if (picked == i) null else i
+                            }
+                        },
+                ) {
+                    val side = cell.toPx()
+                    val step = side + gap.toPx()
+                    val corner = CornerRadius(3.dp.toPx())
+                    WEEK.forEachIndexed { row, d ->
+                        for (h in 0 until 24) {
+                            val at = Offset(h * step, row * step)
+                            drawRoundRect(shades[heat(hours[d * 24 + h], max)], at, Size(side, side), corner)
+                            if (d * 24 + h == picked) drawRoundRect(outline, at, Size(side, side), corner, Stroke(1.5.dp.toPx()))
+                        }
+                    }
+                }
+            }
+            Row(Modifier.padding(start = label, top = 4.dp)) {
+                listOf(0, 6, 12, 18).forEach { h ->
+                    Text(hour(h), style = typo().labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(Res.string.stats_less), style = typo().labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        shades.forEach { Box(Modifier.size(11.dp).clip(rounded(3.dp)).background(it)) }
+        Text(stringResource(Res.string.stats_more), style = typo().labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
