@@ -103,6 +103,13 @@ interface SongRepository {
 
     suspend fun updateListenCount(videoId: String)
 
+    /** Writes a play to the listening log: its first write, or more seconds heard. */
+    suspend fun saveListen(
+        videoId: String,
+        playedAt: Long,
+        secs: Long,
+    )
+
     suspend fun resetTotalPlayTime(videoId: String)
 
     /**

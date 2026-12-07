@@ -142,7 +142,7 @@ internal class SongRepositoryImpl(
     override suspend fun clearHistoryAndOrphanedSongs(): Int =
         withContext(Dispatchers.IO) {
             persistLiveQueueBeforeSweep()
-            localDataSource.deleteAllPlaybackEvents()
+            localDataSource.deleteAllListens()
             val artists = localDataSource.deleteUnfollowedArtists()
             val notifications = localDataSource.deleteNotificationsOfUnfollowedArtists()
             val artistReleases = localDataSource.deleteFollowedArtistReleasesOfUnfollowedArtists()
@@ -226,6 +226,12 @@ internal class SongRepositoryImpl(
         withContext(Dispatchers.IO) {
             localDataSource.updateListenCount(videoId)
         }
+
+    override suspend fun saveListen(
+        videoId: String,
+        playedAt: Long,
+        secs: Long,
+    ) = withContext(Dispatchers.IO) { localDataSource.saveListen(videoId, playedAt, secs) }
 
     override suspend fun resetTotalPlayTime(videoId: String) =
         withContext(Dispatchers.IO) {
