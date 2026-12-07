@@ -208,7 +208,6 @@
     <string name="itag">Itag</string>
     <string name="bitrate">Bitrate</string>
     <string name="warning">Avviso</string>
-    <string name="change_language_warning">Cambiare la lingua riavvia l'app.</string>
     <string name="this_link_is_not_supported">Questo link non è supportato</string>
     <string name="added_to_playlist">Aggiunto alla playlist</string>
     <string name="adding_to_playlist">Aggiunta alla playlist…</string>

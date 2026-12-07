@@ -230,7 +230,6 @@
     <string name="itag">Itag</string>
     <string name="bitrate">Bitrate</string>
     <string name="warning">Aviso</string>
-    <string name="change_language_warning">Alterar o idioma reinicia a aplicação.</string>
     <string name="this_link_is_not_supported">Esta ligação não é suportada</string>
     <string name="added_to_playlist">Adicionado à lista de reprodução</string>
     <string name="adding_to_playlist">A adicionar à lista de reprodução…</string>
