@@ -80,6 +80,8 @@ data class LinkedDevice(
     val playing: Boolean,
     /** Shares listening history and searches with this phone; null until the user answered. */
     val sharing: Boolean? = null,
+    /** This device's own answer, from what it last said while online; null when unknown. */
+    val sharedBack: Boolean? = null,
 )
 
 enum class LinkConnection { Off, Connecting, Connected, Unsupported }

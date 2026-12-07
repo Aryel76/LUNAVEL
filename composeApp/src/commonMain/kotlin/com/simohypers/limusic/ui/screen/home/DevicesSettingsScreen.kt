@@ -95,6 +95,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.ui.semantics.Role
 import limusic.composeapp.generated.resources.devices_share
 import limusic.composeapp.generated.resources.devices_share_hint
+import limusic.composeapp.generated.resources.devices_share_off_there
 import androidx.compose.material3.TextButton
 import com.simohypers.limusic.domain.repository.DeviceLinkRepository
 import limusic.composeapp.generated.resources.devices_share_title
@@ -164,7 +165,8 @@ fun DevicesSettingsScreen(
     menuFor?.let { device ->
         SettingSheet(title = device.name, onDismiss = { menuFor = null }) { colors ->
             // Live from the link, not the card that opened the sheet: the switch shows its own flip.
-            val sharing = link.devices.firstOrNull { it.id == device.id }?.sharing == true
+            val live = link.devices.firstOrNull { it.id == device.id }
+            val sharing = live?.sharing == true
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -177,6 +179,15 @@ fun DevicesSettingsScreen(
                     Text(stringResource(Res.string.devices_share), style = typo().labelMedium, color = colors.content)
                     Spacer(Modifier.height(2.dp))
                     Text(stringResource(Res.string.devices_share_hint), style = typo().bodySmall, color = colors.subtitle)
+                    // Nothing moves until both said yes, and the switch alone can't show the other half.
+                    if (sharing && live?.sharedBack == false) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(Res.string.devices_share_off_there, device.name),
+                            style = typo().bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 Switch(checked = sharing, onCheckedChange = null)

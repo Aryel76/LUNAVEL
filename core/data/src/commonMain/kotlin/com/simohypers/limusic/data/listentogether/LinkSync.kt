@@ -88,7 +88,11 @@ internal class LinkSync(
     val matchTheme: StateFlow<Boolean> =
         dataStore.getString(KEY_MATCH_THEME).map { it == TRUE }.stateIn(scope, SharingStarted.Eagerly, false)
 
-    private val heard = mutableMapOf<String, Heard>()
+    private val heard = MutableStateFlow<Map<String, Heard>>(emptyMap())
+
+    /** Each device's own answer, from its last hello: true when it shares with this phone. */
+    val theirShares: StateFlow<Map<String, Boolean>> =
+        heard.map { all -> all.mapValues { it.value.history } }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** Per device, the newest own play sent to it; the next push starts there. */
     private val sentUpTo = mutableMapOf<String, Long>()
@@ -104,7 +108,7 @@ internal class LinkSync(
                     is LinkEvent.Sync -> runCatching { onSync(e.from, e.action) }.onFailure { Logger.e(TAG, "sync from ${e.from}: ${it.message}") }
                     // Back in the room: the others say hello again and say what they share.
                     LinkEvent.Joined, LinkEvent.Kicked -> {
-                        heard.clear()
+                        heard.value = emptyMap()
                         sentUpTo.clear()
                     }
                     else -> Unit
@@ -182,14 +186,14 @@ internal class LinkSync(
         when (a.str("kind")) {
             "sync_hello" -> {
                 val h = Heard(a.bool("history"), a.bool("searches"), a.bool("theme"))
-                heard[from] = h
+                heard.value += from to h
                 if (known?.share == null && _prompt.value == null) _prompt.value = from
                 if (a.bool("reply")) hello(from, reply = false)
                 if (sharing && h.history) sendPlays(from, a.long("plays_since"))
                 if (sharing && h.searches) sendSearches(from)
                 if (h.theme) sendTheme(from)
             }
-            "sync_pull" -> if (sharing && heard[from]?.history == true) sendPlays(from, a.long("plays_since"))
+            "sync_pull" -> if (sharing && heard.value[from]?.history == true) sendPlays(from, a.long("plays_since"))
             "sync_plays" -> if (sharing) receivePlays(from, a)
             "sync_searches" -> if (sharing) receiveSearches(a)
             "sync_theme" -> if (matchNow()) receiveTheme(a)
@@ -307,7 +311,7 @@ internal class LinkSync(
         wants: (Heard) -> Boolean,
         send: suspend (String) -> Unit,
     ) {
-        online().forEach { id -> if (heard[id]?.let(wants) == true) send(id) }
+        online().forEach { id -> if (heard.value[id]?.let(wants) == true) send(id) }
     }
 
     /** Changes one device's entry and returns it as it was. */

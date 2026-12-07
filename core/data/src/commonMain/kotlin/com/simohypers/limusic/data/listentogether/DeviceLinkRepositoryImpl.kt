@@ -94,11 +94,11 @@ internal class DeviceLinkRepositoryImpl(
             session.state,
             handler.controlState.map { it.isPlaying }.distinctUntilChanged(),
             bridge.handingOver,
-            sync.shares,
-        ) { s, state, playingHere, handingOver, shares ->
+            combine(sync.shares, sync.theirShares, ::Pair),
+        ) { s, state, playingHere, handingOver, (mine, theirs) ->
             state
                 .toDomain(paired = s != null)
-                .let { it.copy(devices = it.devices.map { d -> d.copy(sharing = shares[d.id]) }) }
+                .let { it.copy(devices = it.devices.map { d -> d.copy(sharing = mine[d.id], sharedBack = theirs[d.id]) }) }
                 .let { it.copy(controlling = it.isRemoteFor(playingHere || handingOver), selfName = selfName) }
         }.stateIn(scope, SharingStarted.Eagerly, DeviceLink())
 
