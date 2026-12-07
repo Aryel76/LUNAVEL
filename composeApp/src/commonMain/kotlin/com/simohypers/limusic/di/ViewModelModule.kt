@@ -17,6 +17,7 @@ import com.simohypers.limusic.viewModel.NowPlayingBottomSheetViewModel
 import com.simohypers.limusic.viewModel.PlaylistViewModel
 import com.simohypers.limusic.viewModel.PodcastViewModel
 import com.simohypers.limusic.viewModel.RecentlySongsViewModel
+import com.simohypers.limusic.viewModel.StatsViewModel
 import com.simohypers.limusic.viewModel.SearchViewModel
 import com.simohypers.limusic.viewModel.AutoEqViewModel
 import com.simohypers.limusic.viewModel.SettingsViewModel
@@ -154,6 +155,11 @@ val viewModelModule =
         }
         viewModel {
             RecentlySongsViewModel(
+                get(),
+            )
+        }
+        viewModel {
+            StatsViewModel(
                 get(),
             )
         }

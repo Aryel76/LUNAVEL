@@ -57,6 +57,7 @@ import com.simohypers.limusic.expect.currentOrientation
 import com.simohypers.limusic.ui.component.LimusicNavigationRail
 import com.simohypers.limusic.ui.component.BusyPill
 import com.simohypers.limusic.ui.component.UpdateBanner
+import com.simohypers.limusic.ui.screen.home.SharePrompt
 import com.simohypers.limusic.ui.icon.ArrowForwardIos
 import com.simohypers.limusic.ui.icon.LimusicIcons
 import com.simohypers.limusic.ui.navigation.destination.home.HomeDestination
@@ -571,6 +572,8 @@ fun App(
                         delay(Updater.INTERVAL)
                     }
                 }
+
+                SharePrompt()
 
                 // The fade and the pause are the whole ending; this only resets the timer to off.
                 LaunchedEffect(sleepTimerState.isDone) {

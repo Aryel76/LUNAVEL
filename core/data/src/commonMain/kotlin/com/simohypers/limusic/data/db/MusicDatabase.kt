@@ -42,7 +42,7 @@ import com.simohypers.limusic.domain.data.entities.YourYouTubePlaylistList
         AutoEqEntryEntity::class, AutoEqIndexMetaEntity::class, AutoEqCurveEntity::class,
         ArtistMotionEntity::class
     ],
-    version = 31,
+    version = 32,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3), AutoMigration(
@@ -106,6 +106,8 @@ import com.simohypers.limusic.domain.data.entities.YourYouTubePlaylistList
         // 31 adds the listening log and drops SimpMusic's play tables, which nothing has written
         // since before the first release.
         AutoMigration(30, 31, spec = AutoMigration30_31::class),
+        // 32 adds search_history.at, filled from the old order.
+        AutoMigration(31, 32, spec = AutoMigration31_32::class),
     ],
 )
 @TypeConverters(Converters::class)
