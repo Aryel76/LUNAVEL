@@ -169,8 +169,8 @@ interface DatabaseDao {
     }
 
     // Get search history
-    // Oldest first: a repeat search is REPLACEd, so it gets a new rowid and moves to the end.
-    @Query("SELECT * FROM search_history ORDER BY at")
+    // Oldest first: a repeat search is REPLACEd with a new time (and rowid, for ties).
+    @Query("SELECT * FROM search_history ORDER BY at, rowid")
     suspend fun getSearchHistory(): List<SearchHistory>
 
     @Query("SELECT * FROM search_history")

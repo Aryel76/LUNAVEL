@@ -37,6 +37,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -436,7 +438,9 @@ private fun Activity(s: ListeningStats) {
         val peak = s.bars.maxByOrNull { it.secs }?.takeIf { it.secs > 0 }
         val bar = MaterialTheme.colorScheme.primary
         val empty = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+        // The bars as words for a screen reader, empty periods included.
+        val spoken = s.bars.map { "${date(it.date.toJava(), s.monthly)}: ${listened(it.secs)}" }.joinToString(", ")
+        Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = spoken }) {
             val n = s.bars.size.coerceAtLeast(1)
             val slot = size.width / n
             val gap = (slot * 0.25f).coerceAtMost(6.dp.toPx())

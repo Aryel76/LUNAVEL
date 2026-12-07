@@ -126,7 +126,11 @@ internal class LinkSync(
         }
         scope.launch {
             dataStore.getString(KEY_APPEARANCE).distinctUntilChanged().drop(1).collect { raw ->
-                if (raw == appliedTheme) return@collect
+                if (raw == appliedTheme) {
+                    // Only that one write: the user picking the same look again later is a change.
+                    appliedTheme = null
+                    return@collect
+                }
                 dataStore.putString(KEY_THEME_AT, nowMs().toString())
                 // To every device that follows this one's look, whatever this one's own switch says.
                 forEachOnline({ it.theme }) { sendTheme(it) }
@@ -150,6 +154,11 @@ internal class LinkSync(
         if (_prompt.value == deviceId) _prompt.value = null
         scope.launch {
             update(deviceId) { it.copy(share = on) }
+            // Another device may have said hello while this one was being asked about.
+            if (_prompt.value == null) {
+                val all = peersNow()
+                _prompt.value = heard.value.keys.firstOrNull { it in online() && all[it]?.share == null }
+            }
             if (deviceId in online()) hello(deviceId, reply = on)
         }
     }
@@ -270,7 +279,11 @@ internal class LinkSync(
         mine.items.filter { it !in keep }.forEach { local.deleteSearchQuery(it.q) }
         (merged.items - mine.items.toSet()).forEach { local.insertSearchHistory(SearchHistory(query = it.q, at = it.at)) }
         val tombs = merged.copy(items = emptyList())
-        if (tombs != mine.copy(items = emptyList())) dataStore.putString(KEY_SEARCHES, json.encodeToString(SearchState.serializer(), tombs))
+        if (tombs != mine.copy(items = emptyList())) {
+            // Merged into what is stored now, not the snapshot above: a removal made meanwhile stays.
+            val now = parseTombs(dataStore.getString(KEY_SEARCHES).first()).merge(tombs)
+            dataStore.putString(KEY_SEARCHES, json.encodeToString(SearchState.serializer(), now))
+        }
     }
 
     // ---- Theme ----
