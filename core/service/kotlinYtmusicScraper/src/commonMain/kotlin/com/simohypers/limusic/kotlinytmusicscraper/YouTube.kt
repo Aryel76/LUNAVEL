@@ -1584,6 +1584,7 @@ class YouTube {
                 true -> {}
                 false -> {
                     Logger.w(TAG, "${client.clientName} stream for $videoId refused before its end (itag ${audio.itag}, PoToken $withPot)")
+                    if (withPot) ytMusic.webPoTokenRefused()
                     streamRefused = true
                     continue
                 }

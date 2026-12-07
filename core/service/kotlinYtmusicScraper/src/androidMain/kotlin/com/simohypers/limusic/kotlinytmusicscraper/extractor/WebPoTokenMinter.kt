@@ -44,9 +44,9 @@ private const val TAG = "PoToken"
  * 2026-10-26, and its tokens made WEB_REMIX play signed in where none did without. Each bootstrap
  * logs its class, so a change there shows up in the log.
  *
- * ponytail: no re-roll when a bootstrap lands in the rejected class (desktop tries up to 8), and
- * no reset when googlevideo refuses a token early; the token simply lives its 12 hours. Add both
- * if the log ever shows "rejected class" or WEB_REMIX failing with a PoToken.
+ * Testers' WebViews land in the rejected class too, and signed in it 403ed every WEB_REMIX stream
+ * for hours (#115). So a bootstrap re-rolls like desktop's, and a rejected-class token that
+ * googlevideo refuses is dropped so the next song re-rolls.
  */
 internal class WebPoTokenMinter(
     private val context: Context,
@@ -57,7 +57,10 @@ internal class WebPoTokenMinter(
     private var sessionId: String? = null
     private var sessionToken: String? = null
     private var expiresAtMs = 0L
-    private var integrityTokenSize = 0
+    @Volatile private var integrityTokenSize = 0
+    private var lastDropMs = 0L
+
+    @Volatile private var dropped = false
 
     /**
      * The session token for the `/player` body and [videoId]'s token for `&pot=`, or null when
@@ -70,7 +73,7 @@ internal class WebPoTokenMinter(
         lock.withLock {
             try {
                 withTimeout(BUDGET_MS) {
-                    if (webView == null || sessionId != visitorData || System.currentTimeMillis() >= expiresAtMs) {
+                    if (webView == null || dropped || sessionId != visitorData || System.currentTimeMillis() >= expiresAtMs) {
                         bootstrap(visitorData)
                     }
                     WebPoTokens(session = sessionToken!!, video = mint(videoId))
@@ -84,8 +87,40 @@ internal class WebPoTokenMinter(
             }
         }
 
+    /**
+     * googlevideo refused a stream carrying this minter's pot. A rejected-class token is dropped so
+     * the next call re-rolls; an accepted one stays, since re-rolling cannot fix a flagged IP. At
+     * most once per [DROP_GAP_MS]: a bootstrap with its re-rolls costs up to 16 requests. Takes no
+     * lock, so the song's fallbacks never wait behind a bootstrap running for another one.
+     */
+    @Synchronized
+    fun refused() {
+        val now = System.currentTimeMillis()
+        if (integrityTokenSize > ACCEPTED_MAX_IT && now - lastDropMs >= DROP_GAP_MS) {
+            lastDropMs = now
+            dropped = true
+            Logger.i(TAG, "a rejected-class token was refused, re-rolling on the next song")
+        }
+    }
+
     private suspend fun bootstrap(visitorData: String) {
-        close()
+        dropped = false
+        val started = System.currentTimeMillis()
+        for (attempt in 1..MAX_BOOTSTRAPS) {
+            close()
+            if (runBotGuard(attempt) <= ACCEPTED_MAX_IT) break
+            // Half the budget is kept for minting: past it, the last roll is used anyway.
+            if (attempt == MAX_BOOTSTRAPS || System.currentTimeMillis() - started > BUDGET_MS / 2) {
+                Logger.w(TAG, "no accepted-class integrity token in $attempt bootstraps, using a rejected one")
+                break
+            }
+        }
+        sessionId = visitorData
+        sessionToken = mint(visitorData)
+    }
+
+    /** One BotGuard run in a fresh WebView, its minter left in place. Returns the integrity token's size. */
+    private suspend fun runBotGuard(attempt: Int): Int {
         val bridge = Bridge()
         val view = withContext(Dispatchers.Main) { newWebView(bridge) }
         webView = view
@@ -106,9 +141,12 @@ internal class WebPoTokenMinter(
         val generated = Json.parseToJsonElement(post(GENERATE_IT_URL, "[\"$REQUEST_KEY\",\"$botguardResponse\"]")).jsonArray
         val integrityToken = youtubeBase64(generated[0].jsonPrimitive.content)
         val ttlSeconds = generated[1].jsonPrimitive.long
-        // Desktop's ACCEPTED_MAX_IT: googlevideo takes an anonymous session's pots only when this is <= 64 bytes.
-        val kind = if (integrityToken.size <= 64) "accepted" else "rejected"
-        Logger.i(TAG, "BotGuard ready: integrity token ${integrityToken.size} bytes ($kind class when signed out), valid ${ttlSeconds}s")
+        val kind = if (integrityToken.size <= ACCEPTED_MAX_IT) "accepted" else "rejected"
+        Logger.i(
+            TAG,
+            "BotGuard ready: integrity token ${integrityToken.size} bytes ($kind class), try $attempt, " +
+                "valid ${ttlSeconds}s, WebView ${WebView.getCurrentWebViewPackage()?.versionName}",
+        )
         // One minter for the life of the integrity token, as bgutils builds it. NewPipe's harness
         // built a new one per token, and each build made every later token longer by about the
         // integrity token's size, which googlevideo then refused (measured 2026-10-26: 156, 219,
@@ -124,8 +162,7 @@ internal class WebPoTokenMinter(
 
         // Ten minutes of margin, like NewPipe.
         expiresAtMs = System.currentTimeMillis() + (ttlSeconds - 600) * 1000
-        sessionId = visitorData
-        sessionToken = mint(visitorData)
+        return integrityToken.size
     }
 
     private suspend fun mint(identifier: String): String {
@@ -237,6 +274,14 @@ internal class WebPoTokenMinter(
 
     private companion object {
         const val BUDGET_MS = 20_000L
+
+        // Desktop's ACCEPTED_MAX_IT: googlevideo takes an anonymous session's pots only when the
+        // integrity token is <= 64 bytes, and #115 showed a signed-in one can need it too.
+        const val ACCEPTED_MAX_IT = 64
+
+        // Desktop's MAX_BOOTSTRAPS. A phone bootstrap takes under a second (#115's log).
+        const val MAX_BOOTSTRAPS = 8
+        const val DROP_GAP_MS = 10 * 60_000L
         const val BRIDGE = "LimusicBotGuard"
         const val CREATE_URL = "https://www.youtube.com/api/jnn/v1/Create"
         const val GENERATE_IT_URL = "https://www.youtube.com/api/jnn/v1/GenerateIT"

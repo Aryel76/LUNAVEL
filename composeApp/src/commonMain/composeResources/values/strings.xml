@@ -826,6 +826,7 @@
     <string name="follow">Follow</string>
     <string name="unfollow">Unfollow</string>
     <string name="playback_refused">YouTube won't play this song: %1$s</string>
+    <string name="playback_bot_check">YouTube is blocking songs on this network for now. Try again in a minute, or switch between Wi-Fi and mobile data.</string>
     <string name="playback_skipped">Skipped %1$s: %2$s</string>
     <string name="play">Play</string>
     <string name="shuffle_play">Shuffle play</string>

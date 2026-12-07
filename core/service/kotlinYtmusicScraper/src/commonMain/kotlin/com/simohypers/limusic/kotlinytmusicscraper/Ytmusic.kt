@@ -229,6 +229,8 @@ class Ytmusic {
             if (client.referer != null && isUsingReferer) {
                 append("Referer", client.referer)
             }
+            // Desktop sends it on every request, the anonymous ones too (transport.rs).
+            visitorData?.takeIf { it.isNotEmpty() }?.let { append("X-Goog-Visitor-Id", it) }
             // The account markers only travel with the cookie: on an anonymous request they can
             // make YouTube demand the credential that is not there (desktop Limusic, transport.rs).
             if (setLogin) {
@@ -272,6 +274,8 @@ class Ytmusic {
 
     /** BotGuard's tokens for this session and [videoId]; null without a session or a working minter. */
     suspend fun webPoTokens(videoId: String) = visitorData?.let { extractor.webPoTokens(videoId, it) }
+
+    fun webPoTokenRefused() = extractor.webPoTokenRefused()
 
     /** The text of an HLS playlist at [url], or null when it is refused or does not come. Logs no URL. */
     suspend fun fetchPlaylist(url: String): String? =
