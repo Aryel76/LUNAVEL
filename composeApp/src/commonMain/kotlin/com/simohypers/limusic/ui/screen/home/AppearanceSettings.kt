@@ -163,6 +163,10 @@ import multiplatform.network.cmptoast.ToastGravity
 import multiplatform.network.cmptoast.showToast
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import org.koin.compose.koinInject
+import com.simohypers.limusic.domain.repository.DeviceLinkRepository
+import limusic.composeapp.generated.resources.appearance_match
+import limusic.composeapp.generated.resources.appearance_match_hint
 
 /**
  * The top of Settings > Appearance, after desktop's Appearance tab: theme presets as small phones
@@ -178,6 +182,9 @@ fun AppearanceSettings(
     val themeMode by sharedViewModel.themeMode.collectAsStateWithLifecycle()
     val artworkColors by sharedViewModel.artworkColors.collectAsStateWithLifecycle()
     val compactNavBar by sharedViewModel.compactNavBar.collectAsStateWithLifecycle()
+    val deviceLink = koinInject<DeviceLinkRepository>()
+    val linked = deviceLink.link.collectAsStateWithLifecycle().value.paired
+    val matchTheme by deviceLink.matchTheme.collectAsStateWithLifecycle()
     val modeDark = isDarkTheme(themeMode)
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     // Which font row's sheet is open (and which row a loaded file goes to): BODY, HEADING or null.
@@ -218,6 +225,14 @@ fun AppearanceSettings(
             smallSubtitle = true,
             otherView = { ModePicker(themeMode, enabled = !look.theme.alwaysDark, onMode = sharedViewModel::setThemeMode) },
         )
+        if (linked) {
+            SettingItem(
+                title = stringResource(Res.string.appearance_match),
+                subtitle = stringResource(Res.string.appearance_match_hint),
+                smallSubtitle = true,
+                switch = (matchTheme to deviceLink::setMatchTheme),
+            )
+        }
     }
 
     SettingGroup(title = stringResource(Res.string.appearance_colors)) {

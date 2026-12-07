@@ -13,9 +13,11 @@ import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.ui.navigation.destination.library.LibraryDynamicPlaylistDestination
 import com.simohypers.limusic.ui.navigation.destination.library.LibrarySearchDestination
 import com.simohypers.limusic.ui.navigation.destination.library.LikedSongsDestination
+import com.simohypers.limusic.ui.navigation.destination.library.StatsDestination
 import com.simohypers.limusic.ui.screen.library.LibraryDynamicPlaylistScreen
 import com.simohypers.limusic.ui.screen.library.LibraryDynamicPlaylistType
 import com.simohypers.limusic.ui.screen.library.LibrarySearchScreen
+import com.simohypers.limusic.ui.screen.library.StatsScreen
 import com.simohypers.limusic.ui.screen.other.PlaylistScreen
 import com.simohypers.limusic.viewModel.SharedViewModel
 import org.koin.compose.koinInject
@@ -44,6 +46,9 @@ fun NavGraphBuilder.libraryScreenGraph(
             navController = navController,
             type = data.type,
         )
+    }
+    composable<StatsDestination> {
+        StatsScreen(innerPadding = innerPadding, navController = navController)
     }
     composable<LikedSongsDestination> {
         val sharedViewModel: SharedViewModel = koinInject()

@@ -233,6 +233,10 @@ internal class SongRepositoryImpl(
         secs: Long,
     ) = withContext(Dispatchers.IO) { localDataSource.saveListen(videoId, playedAt, secs) }
 
+    override fun listenTimes() = localDataSource.listenTimes().flowOn(Dispatchers.IO)
+
+    override suspend fun getSongPlaysSince(since: Long) = withContext(Dispatchers.IO) { localDataSource.getSongPlaysSince(since) }
+
     override suspend fun resetTotalPlayTime(videoId: String) =
         withContext(Dispatchers.IO) {
             localDataSource.resetTotalPlayTime(videoId)
