@@ -154,19 +154,12 @@ class MainActivity : AppCompatActivity() {
         // Check if the migration has already been done or not
         if (getString(FIRST_TIME_MIGRATION) != STATUS_DONE) {
             Logger.d("Locale Key", "onCreate: ${Locale.getDefault().toLanguageTag()}")
-            if (SUPPORTED_LANGUAGE.codes.contains(Locale.getDefault().toLanguageTag())) {
-                Logger.d(
-                    "Contains",
-                    "onCreate: ${
-                        SUPPORTED_LANGUAGE.codes.contains(
-                            Locale.getDefault().toLanguageTag(),
-                        )
-                    }",
-                )
-                putString(SELECTED_LANGUAGE, Locale.getDefault().toLanguageTag())
-            } else {
-                putString(SELECTED_LANGUAGE, "en-US")
-            }
+            // Match on the language alone, so an es-MX or pt-BR phone gets es-ES or pt-PT, not English.
+            val systemLanguage = Locale.getDefault().language
+            putString(
+                SELECTED_LANGUAGE,
+                SUPPORTED_LANGUAGE.codes.firstOrNull { it.substringBefore('-') == systemLanguage } ?: "en-US",
+            )
             // The content region follows the phone's country whatever its language, so an en-GB phone
             // gets GB rather than the stored default.
             putString(
@@ -194,12 +187,17 @@ class MainActivity : AppCompatActivity() {
             )
             putString(SELECTED_LANGUAGE, AppCompatDelegate.getApplicationLocales().toLanguageTags())
         }
-        // A language the app no longer ships falls back to English, the UI and YouTube's hl alike:
-        // installs from before the translations were dropped would otherwise get English strings
-        // around YouTube shelf titles and dates in the old language.
-        if (getString(SELECTED_LANGUAGE) !in SUPPORTED_LANGUAGE.codes) {
-            putString(SELECTED_LANGUAGE, SUPPORTED_LANGUAGE.codes.first())
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(SUPPORTED_LANGUAGE.codes.first()))
+        // A tag outside the list maps to its language's entry (Android's per-app language screen
+        // stores plain "es"), and a language the app doesn't ship falls back to English, the UI and
+        // YouTube's hl alike.
+        val stored = getString(SELECTED_LANGUAGE)
+        if (stored !in SUPPORTED_LANGUAGE.codes) {
+            val code =
+                SUPPORTED_LANGUAGE.codes.firstOrNull {
+                    it.substringBefore('-') == stored?.substringBefore('-')
+                } ?: SUPPORTED_LANGUAGE.codes.first()
+            putString(SELECTED_LANGUAGE, code)
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
         }
 
         enableEdgeToEdge(
