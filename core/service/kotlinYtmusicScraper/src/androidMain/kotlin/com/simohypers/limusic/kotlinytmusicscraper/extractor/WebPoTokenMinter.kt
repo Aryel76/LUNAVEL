@@ -9,12 +9,14 @@ import android.webkit.WebView
 import com.simohypers.limusic.logger.Logger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -105,25 +107,64 @@ internal class WebPoTokenMinter(
 
     private suspend fun bootstrap(visitorData: String) {
         dropped = false
+        close()
         val started = System.currentTimeMillis()
-        for (attempt in 1..MAX_BOOTSTRAPS) {
-            close()
-            if (runBotGuard(attempt) <= ACCEPTED_MAX_IT) break
-            // Half the budget is kept for minting: past it, the last roll is used anyway.
-            if (attempt == MAX_BOOTSTRAPS || System.currentTimeMillis() - started > BUDGET_MS / 2) {
+        // The first run's failure is the call's; a re-roll's only costs the re-roll.
+        use(runBotGuard(1))
+        var attempt = 1
+        while (integrityTokenSize > ACCEPTED_MAX_IT) {
+            // Half the budget is kept for minting, so a re-roll never outlasts the call's timeout.
+            val left = BUDGET_MS / 2 - (System.currentTimeMillis() - started)
+            if (attempt == MAX_BOOTSTRAPS || left <= 0) {
                 Logger.w(TAG, "no accepted-class integrity token in $attempt bootstraps, using a rejected one")
                 break
             }
+            attempt++
+            val next =
+                try {
+                    withTimeoutOrNull(left) { runBotGuard(attempt) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Logger.w(TAG, "re-roll $attempt failed, keeping the token in hand: ${e.message}")
+                    null
+                } ?: break
+            close()
+            use(next)
         }
         sessionId = visitorData
         sessionToken = mint(visitorData)
     }
 
-    /** One BotGuard run in a fresh WebView, its minter left in place. Returns the integrity token's size. */
-    private suspend fun runBotGuard(attempt: Int): Int {
+    private class Roll(
+        val view: WebView,
+        val integrityTokenSize: Int,
+        val expiresAtMs: Long,
+    )
+
+    private fun use(roll: Roll) {
+        webView = roll.view
+        integrityTokenSize = roll.integrityTokenSize
+        expiresAtMs = roll.expiresAtMs
+    }
+
+    /** One BotGuard run in a fresh WebView, its minter set up; the WebView is destroyed if the run fails. */
+    private suspend fun runBotGuard(attempt: Int): Roll {
         val bridge = Bridge()
         val view = withContext(Dispatchers.Main) { newWebView(bridge) }
-        webView = view
+        try {
+            return runBotGuard(attempt, bridge, view)
+        } catch (e: Throwable) {
+            destroy(view)
+            throw e
+        }
+    }
+
+    private suspend fun runBotGuard(
+        attempt: Int,
+        bridge: Bridge,
+        view: WebView,
+    ): Roll {
         bridge.pageReady.await()
 
         val challenge = parseChallenge(post(CREATE_URL, "[\"$REQUEST_KEY\"]"))
@@ -158,11 +199,9 @@ internal class WebPoTokenMinter(
                     "return typeof poMinter}catch(e){return 'error: '+e}})()",
             )
         check(made == "\"function\"") { "no minter: $made" }
-        integrityTokenSize = integrityToken.size
 
         // Ten minutes of margin, like NewPipe.
-        expiresAtMs = System.currentTimeMillis() + (ttlSeconds - 600) * 1000
-        return integrityToken.size
+        return Roll(view, integrityToken.size, System.currentTimeMillis() + (ttlSeconds - 600) * 1000)
     }
 
     private suspend fun mint(identifier: String): String {
@@ -188,11 +227,15 @@ internal class WebPoTokenMinter(
         val view = webView ?: return
         webView = null
         sessionToken = null
-        withContext(Dispatchers.Main) {
+        destroy(view)
+    }
+
+    // NonCancellable: also runs for a run that was cancelled, whose WebView would otherwise leak.
+    private suspend fun destroy(view: WebView) =
+        withContext(NonCancellable + Dispatchers.Main) {
             view.loadUrl("about:blank")
             view.destroy()
         }
-    }
 
     private class Bridge {
         val pageReady = CompletableDeferred<Unit>()
