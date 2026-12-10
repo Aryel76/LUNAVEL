@@ -89,6 +89,8 @@ import com.simohypers.limusic.ui.navigation.destination.home.LyricsSourcesDestin
 import com.simohypers.limusic.ui.navigation.destination.list.AlbumDestination
 import com.simohypers.limusic.ui.navigation.destination.list.ArtistDestination
 import com.simohypers.limusic.ui.navigation.destination.player.FullscreenDestination
+import com.simohypers.limusic.ui.theme.LocalLunavelSkin
+import com.simohypers.limusic.ui.theme.ThemePreset
 import com.simohypers.limusic.ui.screen.player.content.NowPlayingContentActions
 import com.simohypers.limusic.ui.screen.player.content.NowPlayingContentImmersive
 import com.simohypers.limusic.ui.screen.player.content.NowPlayingContentLimusic
@@ -952,7 +954,9 @@ fun NowPlayingScreenContent(
 
     // Classic (the stored value is still SPOTIFY) is the Limusic player; the other two are SimpMusic's.
     // Classic and M3 Expressive follow light/dark; Immersive's white-on-cover look stays dark.
-    when (nowPlayingStyle) {
+    val skin = LocalLunavelSkin.current
+    val isLunavelSkin = skin in listOf(ThemePreset.AURORA_GLASS, ThemePreset.NEON_PULSE, ThemePreset.RETRO_CASSETTE, ThemePreset.VINYL_STUDIO, ThemePreset.EDITORIAL_MINIMAL)
+    when (if (isLunavelSkin) "LUNAVEL_SKIN" else nowPlayingStyle) {
         DataStoreManager.NOW_PLAYING_STYLE_M3_EXPRESSIVE ->
             NowPlayingContentM3Expressive(
                 state = state,
