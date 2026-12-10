@@ -19,6 +19,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import com.simohypers.limusic.ui.theme.LocalLunavelSkin
+import com.simohypers.limusic.ui.theme.lunavelPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -722,6 +724,7 @@ private fun LazyItemScope.QueueRow(
             Modifier
                 .fillMaxWidth()
                 .clip(rounded(8.dp))
+                .lunavelPanel(LocalLunavelSkin.current,playing)
                 .then(if (playing) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) else Modifier),
         ) {
             // No swiping while a long-press drag reorders: a diagonal drag would otherwise do both.
