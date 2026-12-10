@@ -1,6 +1,15 @@
 package com.simohypers.limusic.ui.screen.home
 
 import com.simohypers.limusic.ui.theme.rounded
+import com.simohypers.limusic.ui.theme.LocalLunavelSkin
+import com.simohypers.limusic.ui.theme.ThemePreset
+import com.simohypers.limusic.ui.theme.isLunavelFullSkin
+import com.simohypers.limusic.ui.theme.isHardwareSkin
+import com.simohypers.limusic.ui.theme.LunavelSectionLabel
+import com.simohypers.limusic.ui.theme.lunavelPanel
+import androidx.compose.foundation.Image
+import org.jetbrains.compose.resources.painterResource
+import limusic.composeapp.generated.resources.mono
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -445,6 +454,16 @@ fun HomeScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
+                                    if(index==0 && LocalLunavelSkin.current.isLunavelFullSkin()) {
+                                        val skin = LocalLunavelSkin.current
+                                        Row(Modifier.fillMaxWidth().padding(vertical=6.dp).lunavelPanel(skin).padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                LunavelSectionLabel(if(skin==ThemePreset.RETRO_CASSETTE) "Mixtapes" else if(skin==ThemePreset.VINYL_STUDIO) "Studio" else "LUNAVEL",skin)
+                                                Text(skin.label,style=typo().bodySmall,maxLines=1)
+                                            }
+                                            Image(painterResource(Res.drawable.mono),contentDescription=null,modifier=Modifier.size(46.dp))
+                                        }
+                                    }
                                     val item = (block as? HomeBlock.Shelf)?.item
                                     // Quick picks takes the hero carousel and the song-card shelves ("Your
                                     // daily discover") take the 4-row list, swapped from upstream.
@@ -685,6 +704,7 @@ fun HomeTopAppBar(
             },
         )
     val firstName = account?.first?.substringBefore(' ')?.takeIf { it.isNotBlank() }
+    val skin = LocalLunavelSkin.current
     Row(
         modifier =
             Modifier
@@ -699,7 +719,13 @@ fun HomeTopAppBar(
             Avatar(url, 44.dp, Modifier.clickable(onClick = onAvatarClick))
             Spacer(Modifier.width(12.dp))
         }
-        Text(
+        if(skin.isLunavelFullSkin()) {
+            Image(painterResource(Res.drawable.mono),contentDescription="LUNAVEL",modifier=Modifier.size(36.dp))
+            Column(Modifier.weight(1f).padding(start=6.dp)) {
+                Text("LUNAVEL",style=typo().titleLarge,color=MaterialTheme.colorScheme.onBackground,maxLines=1)
+                Text(skin.label,style=typo().bodySmall,color=MaterialTheme.colorScheme.primary,maxLines=1)
+            }
+        } else Text(
             text = if (firstName != null) "$daypart, $firstName" else daypart,
             style = typo().headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
