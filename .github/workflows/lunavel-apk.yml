@@ -35,8 +35,14 @@ jobs:
             set +o pipefail
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
             set -o pipefail
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-37"
+            if ! "$SDKMANAGER" --sdk_root="$SDK_ROOT" --channel=3 --install "platforms;android-37"; then
+              echo "::warning::API 37 unavailable; trying API 36 for this preview only"
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36"
+              find . -name build.gradle.kts -type f -not -path './.git/*' -exec sed -i 's/compileSdk = 37/compileSdk = 36/g' {} +
+            fi
           fi
+          ls "$SDK_ROOT/platforms"
+          
           chmod +x gradlew
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
       - name: Build installable test APK
