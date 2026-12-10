@@ -5,6 +5,7 @@ on:
     branches: [lunavel-2.0]
     paths:
       - '.github/workflows/lunavel-apk.yml'
+      - 'androidApp/build.gradle.kts'
 permissions:
   contents: read
 concurrency:
