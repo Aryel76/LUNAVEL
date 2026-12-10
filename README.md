@@ -1,8 +1,26 @@
+# LUNAVEL · Android
+
+**Tu música. Tu universo.** — Personalización ARIELMOON.
+
+Cliente musical independiente para Android 8 o superior, con interfaz nativa en Kotlin y Jetpack Compose. Tema Aurora, colores suaves, portadas dinámicas y personalización del reproductor.
+
+## Instalación y compilación
+
+La compilación de prueba se realiza en [GitHub Actions](https://github.com/Aryel76/limusic-android/actions). El APK de prueba no es una edición oficial de YouTube y se entrega sin garantía. La conexión a YouTube utiliza interfaces no oficiales, que pueden cambiar. No se ha completado una auditoría de seguridad independiente; prueba inicialmente sin iniciar sesión.
+
+## Créditos y licencia
+
+LUNAVEL es una adaptación de [Limusic Android](https://github.com/SimoHypers/limusic-android), de SimoHypers y colaboradores, que a su vez deriva de [SimpMusic](https://github.com/maxrave-dev/SimpMusic), de maxrave-dev y colaboradores. Se conservan los avisos de autoría y la licencia GPL-3.0 del proyecto original. La adaptación visual y el nombre LUNAVEL corresponden a ARIELMOON.
+
+La documentación original se conserva a continuación como referencia técnica, no como identidad de LUNAVEL.
+
+---
+
 <div align="center">
 
-<img src="./assets/banner.webp" alt="Limusic Banner" width="100%">
 
-# Limusic for Android
+
+## Documentación del proyecto original: Limusic for Android
 
 **A native Android YouTube Music client. Kotlin + Jetpack Compose, ad-free.**
 
