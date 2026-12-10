@@ -42,6 +42,8 @@ import com.simohypers.limusic.domain.data.player.LiveStreamRegistry
 import com.simohypers.limusic.domain.data.player.PlayerConstants
 import com.simohypers.limusic.domain.data.player.PlayerError
 import com.simohypers.limusic.domain.extension.isVideo
+import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
+import com.simohypers.limusic.domain.data.player.LunavelSoundSettings
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.mediaservice.player.MediaPlayerInterface
 import com.simohypers.limusic.domain.mediaservice.player.MediaPlayerListener
@@ -196,6 +198,9 @@ internal class CrossfadeExoPlayerAdapter(
     // ========== Crossfade Settings (loaded from DataStore) ==========
 
     init {
+        coroutineScope.launch {
+            dataStoreManager.getString(LunavelSoundSettings.KEY).collect { LunavelAudioLevels.configure(LunavelSoundSettings.parse(it)) }
+        }
         coroutineScope.launch {
             dataStoreManager.crossfadeEnabled.collect { enabled ->
                 placeAgainOnChange(::joinsNextGaplessly, { crossfadeEnabled = (enabled == DataStoreManager.TRUE) }, ::placeNextAgain)
