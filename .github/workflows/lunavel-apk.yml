@@ -1,14 +1,14 @@
-name: LUNAVEL - APK Android
+name: LUNAVEL 2.0 - APK Android
 on:
   workflow_dispatch:
   push:
-    branches: [master]
+    branches: [lunavel-2.0]
     paths:
       - '.github/workflows/lunavel-apk.yml'
 permissions:
   contents: read
 concurrency:
-  group: lunavel-apk
+  group: lunavel-2-preview
   cancel-in-progress: false
 jobs:
   build:
@@ -42,6 +42,8 @@ jobs:
           ls "$SDK_ROOT/platforms"
           chmod +x gradlew
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+      - name: Generate LUNAVEL branding
+        run: python3 scripts/lunavel_brand.py
       - name: Build installable test APK
         run: >
           ./gradlew --no-daemon
@@ -54,14 +56,14 @@ jobs:
           APK="$(find androidApp/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)"
           test -n "$APK"
           mkdir -p out
-          cp "$APK" out/LUNAVEL-preview.apk
+          cp "$APK" out/LUNAVEL-2.0-preview.apk
           APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
-          "$APKSIGNER" verify --print-certs out/LUNAVEL-preview.apk
+          "$APKSIGNER" verify --print-certs out/LUNAVEL-2.0-preview.apk
           cd out
-          sha256sum LUNAVEL-preview.apk > SHA256.txt
+          sha256sum LUNAVEL-2.0-preview.apk > SHA256.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: LUNAVEL-Android-preview
+          name: LUNAVEL-2.0-Android-preview
           path: out/
           if-no-files-found: error
           retention-days: 30
