@@ -3,14 +3,34 @@ package com.simohypers.limusic.domain.data.player
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Actual PCM peak levels (0..1), not a simulated visualizer. */
-data class LunavelStereoLevel(val left: Float = 0f, val right: Float = 0f, val available: Boolean = false)
+data class LunavelStereoLevel(
+    val left: Float = 0f, val right: Float = 0f, val available: Boolean = false,
+    val spectrum: List<Float> = emptyList(), val bpm: Int? = null,
+)
+
+data class LunavelSoundSettings(val balance: Float = 0f, val bassDb: Float = 0f, val width: Float = 1f) {
+    fun encode() = "$balance,$bassDb,$width"
+    companion object {
+        const val KEY = "lunavel_sound_studio_v4"
+        fun parse(raw: String?): LunavelSoundSettings {
+            val p = raw.orEmpty().split(",").map { it.toFloatOrNull()?.takeIf { n -> n.isFinite() } }
+            return LunavelSoundSettings(
+                (p.getOrNull(0) ?: 0f).coerceIn(-1f,1f),
+                (p.getOrNull(1) ?: 0f).coerceIn(0f,6f),
+                (p.getOrNull(2) ?: 1f).coerceIn(0f,1.5f),
+            )
+        }
+    }
+}
 
 object LunavelAudioLevels {
     private val mutable = MutableStateFlow(LunavelStereoLevel())
     val levels = mutable.asStateFlow()
-    fun publish(left: Float, right: Float) {
-        mutable.value = LunavelStereoLevel(left.coerceIn(0f, 1f), right.coerceIn(0f, 1f), true)
+    private val sound = MutableStateFlow(LunavelSoundSettings())
+    val settings = sound.asStateFlow()
+    fun configure(value: LunavelSoundSettings) { sound.value = value }
+    fun publish(left: Float, right: Float, spectrum: List<Float> = emptyList(), bpm: Int? = null) {
+        mutable.value = LunavelStereoLevel(left.coerceIn(0f, 1f), right.coerceIn(0f, 1f), true, spectrum, bpm)
     }
     fun clear() { mutable.value = LunavelStereoLevel() }
 }
