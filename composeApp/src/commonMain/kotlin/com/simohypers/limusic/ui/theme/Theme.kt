@@ -232,10 +232,11 @@ fun AppTheme(
         @Composable()
         () -> Unit,
 ) {
-    val isDark = appearance.theme.alwaysDark || isDarkTheme(themeMode)
-    val colorScheme = rememberThemeScheme(appearance, isDark, artworkColor)
+    val isDark = appearance.theme != ThemePreset.EDITORIAL_MINIMAL && (appearance.theme.alwaysDark || isDarkTheme(themeMode))
+    val skinArtwork = if(appearance.theme.isHardwareSkin() || appearance.theme == ThemePreset.EDITORIAL_MINIMAL || appearance.theme == ThemePreset.NEON_PULSE) null else artworkColor
+    val colorScheme = rememberThemeScheme(appearance, isDark, skinArtwork)
     // Immersive screens stay dark even at light theme (see [ForceDarkContent]).
-    val forcedDarkScheme = if (isDark) colorScheme else rememberThemeScheme(appearance, true, artworkColor)
+    val forcedDarkScheme = if (isDark) colorScheme else rememberThemeScheme(appearance, true, skinArtwork)
     SystemBarAppearanceEffect(isDark)
     val cornerScale = appearance.cornerScale
     SideEffect { Corners.scale = cornerScale }
@@ -254,7 +255,7 @@ fun AppTheme(
                 LocalForcedDarkColorScheme provides forcedDarkScheme,
                 LocalAppFonts provides fonts,
                 LocalAppScheme provides (colorScheme to isDark),
-                LocalArtworkColors provides (artworkColor != null),
+                LocalArtworkColors provides (skinArtwork != null),
                 LocalFlatProgressBar provides flatProgressBar,
                 content = content,
             )
