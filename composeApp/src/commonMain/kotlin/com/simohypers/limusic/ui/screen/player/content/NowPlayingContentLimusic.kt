@@ -519,12 +519,6 @@ private fun LyricsView(
             }
         }
         NowPlayingSongHeader(state, actions)
-        val lyricScale by sharedViewModel.getLyricsTextSize().collectAsStateWithLifecycle(initialValue=1f)
-        Row(Modifier.fillMaxWidth().padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-            Text("Karaoke",style=typo().titleMedium)
-            TextButton(onClick={sharedViewModel.setLyricsTextSize((lyricScale-.1f).coerceIn(.8f,1.5f))}){Text("A−")}
-            TextButton(onClick={sharedViewModel.setLyricsTextSize((lyricScale+.1f).coerceIn(.8f,1.5f))}){Text("A+")}
-        }
         // A drag on the lines scrolls them and never pulls the player down: only the header does.
         ClassicLyricsBody(sharedViewModel, onOpenLyricsSettings = actions.onOpenLyricsSettings, modifier = Modifier.weight(1f).keepDragsFromSheet())
     }
@@ -1158,7 +1152,7 @@ private fun LunavelPartyView(state:NowPlayingContentState,actions:NowPlayingCont
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick=onClose){Text("Volver")}
             Text("LUNAVEL PARTY",color=Color.White,modifier=Modifier.weight(1f),maxLines=1)
-            TextButton(onClick={mode=(mode+1)%2}){Text(if(mode==0)"Barras" else "Círculo")}
+            TextButton(onClick={mode=(mode+1)%3}){Text(when(mode){0->"Barras";1->"Espectro";else->"Círculo"})}
         }
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
@@ -1170,17 +1164,25 @@ private fun LunavelPartyView(state:NowPlayingContentState,actions:NowPlayingCont
                         val v=if(i<18) left else right
                         drawLine(accent,Offset(center.x,center.y-r),Offset(center.x,center.y-r-v*r*.24f),strokeWidth=3.dp.toPx())
                     }
-                } else {
+                } else if(mode==1) {
                     val w=size.width/2
                     drawRect(accent.copy(alpha=.14f),topLeft=Offset(8f,0f),size=androidx.compose.ui.geometry.Size(w-16f,size.height))
                     drawRect(Color(0xFF67D8E8).copy(alpha=.14f),topLeft=Offset(w+8f,0f),size=androidx.compose.ui.geometry.Size(w-16f,size.height))
                     drawRect(accent,topLeft=Offset(8f,size.height*(1-left)),size=androidx.compose.ui.geometry.Size(w-16f,size.height*left))
                     drawRect(Color(0xFF67D8E8),topLeft=Offset(w+8f,size.height*(1-right)),size=androidx.compose.ui.geometry.Size(w-16f,size.height*right))
+                } else {
+                    val values=if(playing && level.available) level.spectrum else emptyList()
+                    val barWidth=size.width/9f
+                    for(i in 0..8) {
+                        val v=values.getOrElse(i){0f}
+                        val h=size.height*v.coerceIn(0f,1f)
+                        drawRect(Brush.verticalGradient(listOf(Color(0xFF67D8E8),accent)),topLeft=Offset(i*barWidth+3f,size.height-h),size=androidx.compose.ui.geometry.Size((barWidth-6f).coerceAtLeast(1f),h))
+                    }
                 }
             }
             if(mode==0) AsyncImage(model=state.screenData.thumbnailURL,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxWidth(.38f).aspectRatio(1f).clip(CircleShape))
         }
         Text(state.screenData.nowPlayingTitle,color=Color.White,fontSize=20.sp,maxLines=1)
-        Text(if(playing&&level.available) "Nivel estéreo PCM" else "Sin medición PCM disponible",color=Color.LightGray,fontSize=12.sp)
+        Text(if(playing&&level.available) "PCM · "+(level.bpm?.let{"$it BPM estimados"} ?: "analizando ritmo") else "Sin medición PCM disponible",color=Color.LightGray,fontSize=12.sp)
     }
 }
