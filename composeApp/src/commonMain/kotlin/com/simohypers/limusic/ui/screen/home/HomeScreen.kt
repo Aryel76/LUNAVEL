@@ -464,6 +464,7 @@ fun HomeScreen(
                                             Image(painterResource(Res.drawable.mono),contentDescription=null,modifier=Modifier.size(46.dp))
                                         }
                                     }
+                                    if(index==0) LunavelIntelligenceCard(navController)
                                     val item = (block as? HomeBlock.Shelf)?.item
                                     // Quick picks takes the hero carousel and the song-card shelves ("Your
                                     // daily discover") take the 4-row list, swapped from upstream.
