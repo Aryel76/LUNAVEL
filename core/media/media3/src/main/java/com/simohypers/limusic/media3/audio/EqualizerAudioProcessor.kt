@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -74,6 +75,7 @@ class EqualizerAudioProcessor(
 ) : BaseAudioProcessor() {
     private var sampleRate = 0
     private var channelCount = 0
+    private var lastMeterNs = 0L
 
     /** The curve the coefficients below were built from; compared by identity, never by value. */
     private var appliedCurve: EqualizerCurve? = null
@@ -116,6 +118,7 @@ class EqualizerAudioProcessor(
 
     override fun onFlush() {
         state.fill(0.0)
+        LunavelAudioLevels.clear()
     }
 
     override fun onReset() {
@@ -125,6 +128,7 @@ class EqualizerAudioProcessor(
         sampleRate = 0
         channelCount = 0
         bypass = true
+        LunavelAudioLevels.clear()
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -139,6 +143,7 @@ class EqualizerAudioProcessor(
             // to the previous one in the chain, so the two are never the same object.
             output.put(inputBuffer)
             output.flip()
+            reportLevel(output)
             return
         }
 
@@ -160,6 +165,25 @@ class EqualizerAudioProcessor(
         }
 
         output.flip()
+        reportLevel(output)
+    }
+
+    private fun reportLevel(buffer: ByteBuffer) {
+        val now = System.nanoTime()
+        if (channelCount <= 0 || now - lastMeterNs < 70_000_000L) return
+        lastMeterNs = now
+        val pcm = buffer.duplicate().order(ByteOrder.nativeOrder())
+        var left = 0f
+        var right = 0f
+        val frameBytes = channelCount * 2
+        while (pcm.remaining() >= frameBytes) {
+            val l = kotlin.math.abs(pcm.short.toInt()) / 32768f
+            val r = if (channelCount > 1) kotlin.math.abs(pcm.short.toInt()) / 32768f else l
+            left = maxOf(left, l)
+            right = maxOf(right, r)
+            if (channelCount > 2) pcm.position(pcm.position() + (channelCount - 2) * 2)
+        }
+        LunavelAudioLevels.publish(left, right)
     }
 
     /** Rebuild the coefficients if — and only if — the supplied curve is a different object. */
