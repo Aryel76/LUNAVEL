@@ -10,6 +10,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Image
+import org.jetbrains.compose.resources.painterResource
+import limusic.composeapp.generated.resources.Res
+import limusic.composeapp.generated.resources.mono
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +58,9 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun CenterLoadingBox(modifier: Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        LimusicLoader(Modifier.size(48.dp))
+        val wave=rememberInfiniteTransition(label="Cassy")
+        val bounce=wave.animateFloat(.88f,1f,infiniteRepeatable(tween(700,easing=EaseInOut),repeatMode=androidx.compose.animation.core.RepeatMode.Reverse),label="Cassy bounce")
+        Image(painterResource(Res.drawable.mono),contentDescription="Cassy · Cargando",modifier=Modifier.size(68.dp).graphicsLayer{scaleX=bounce.value;scaleY=bounce.value}.progressSemantics())
     }
 }
 
