@@ -72,7 +72,6 @@ android {
     // One standalone APK for all supported ABIs; never publish a device-specific split.
     splits {
         abi { isEnable = false }
-        density { isEnable = false }
     }
 
     bundle {
