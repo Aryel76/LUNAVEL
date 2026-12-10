@@ -23,7 +23,7 @@ enum class ThemePreset(
     // And its own corner radius, desktop's --radius in dp (1rem = 16).
     val radius: Float = DEFAULT_RADIUS,
 ) {
-    DEFAULT("Default"),
+    DEFAULT("Lunavel · Aurora", body = AppFont.DM_SANS, heading = AppFont.OUTFIT, radius = 11f),
     CATPPUCCIN("Catppuccin", CatppuccinLight, CatppuccinDark, body = AppFont.MONTSERRAT, heading = AppFont.MONTSERRAT, radius = 5.6f),
     TOKYO_NIGHT("Tokyo Night", TokyoNightLight, TokyoNightDark),
     CAFFEINE("Caffeine", CaffeineLight, CaffeineDark, body = AppFont.SYSTEM, heading = AppFont.SYSTEM, radius = 8f),
