@@ -1,0 +1,126 @@
+package com.simohypers.limusic.ui.screen.home
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import com.simohypers.limusic.domain.manager.DataStoreManager
+import com.simohypers.limusic.domain.repository.SearchRepository
+import com.simohypers.limusic.domain.repository.LocalPlaylistRepository
+import com.simohypers.limusic.domain.utils.LocalResource
+import com.simohypers.limusic.domain.utils.toSongEntity
+import com.simohypers.limusic.ui.navigation.destination.list.LocalPlaylistDestination
+import com.simohypers.limusic.ui.theme.LocalLunavelSkin
+import com.simohypers.limusic.ui.theme.lunavelPanel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+
+@Composable
+fun LunavelIntelligenceCard(navController: NavController) {
+    var page by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().padding(vertical=8.dp).lunavelPanel(LocalLunavelSkin.current).padding(12.dp)) {
+        Text("LUNAVEL · Music Intelligence",style=MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick={page="mix"},modifier=Modifier.weight(1f)) { Text("DJ Automix") }
+            OutlinedButton(onClick={page="smart"},modifier=Modifier.weight(1f)) { Text("Listas Smart") }
+        }
+    }
+    if(page=="mix") LunavelMixDialog { page="" }
+    if(page=="smart") LunavelSmartPlaylistDialog(navController) { page="" }
+}
+
+@Composable
+fun LunavelMixDialog(onClose: () -> Unit) {
+    val store = koinInject<DataStoreManager>()
+    val scope = rememberCoroutineScope()
+    val crossfade by store.crossfadeEnabled.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
+    val duration by store.crossfadeDuration.collectAsStateWithLifecycle(initialValue=5000)
+    val normalize by store.normalizeVolume.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
+    val endless by store.endlessQueue.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
+    val eq by store.equalizerEnabled.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
+    var showEq by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest=onClose,title={Text("LUNAVEL · DJ Automix")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Transiciones y sonido continuo. No realiza beatmatching.")
+            Button(onClick={scope.launch { store.setCrossfadeDuration(8000);store.setCrossfadeEnabled(true);store.setNormalizeVolume(true);store.setEndlessQueue(true) }},modifier=Modifier.fillMaxWidth()) { Text("Activar modo Fiesta") }
+            LunavelSwitch("Fundido entre canciones",crossfade==DataStoreManager.TRUE) { scope.launch { store.setCrossfadeEnabled(it) } }
+            Text("Duración: ${duration/1000} segundos")
+            Slider(value=duration.coerceIn(1000,10000).toFloat(),onValueChange={v->scope.launch{store.setCrossfadeDuration((v/1000).toInt().coerceIn(1,10)*1000)}},valueRange=1000f..10000f,steps=8)
+            LunavelSwitch("Normalizar volumen",normalize==DataStoreManager.TRUE) { scope.launch{store.setNormalizeVolume(it)} }
+            LunavelSwitch("Cola continua",endless==DataStoreManager.TRUE) { scope.launch{store.setEndlessQueue(it)} }
+            LunavelSwitch("Ecualizador integrado",eq==DataStoreManager.TRUE) { scope.launch{store.setEqualizerType(DataStoreManager.EQUALIZER_TYPE_BUILT_IN);store.setEqualizerEnabled(it)} }
+            OutlinedButton(onClick={showEq=!showEq}) { Text(if(showEq) "Ocultar ecualizador" else "Sound Studio") }
+            if(showEq) EqualizerSection()
+        }
+    },confirmButton={TextButton(onClick=onClose){Text("Cerrar")}})
+}
+
+@Composable
+private fun LunavelSwitch(label:String,value:Boolean,onChange:(Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) { Text(label,Modifier.weight(1f));Switch(checked=value,onCheckedChange=onChange) }
+}
+
+@Composable
+private fun LunavelSmartPlaylistDialog(navController:NavController,onClose:()->Unit) {
+    val search=koinInject<SearchRepository>()
+    val library=koinInject<LocalPlaylistRepository>()
+    val scope=rememberCoroutineScope()
+    var genre by remember { mutableStateOf("Cuarteto") }
+    var decade by remember { mutableStateOf("") }
+    var mood by remember { mutableStateOf("Fiesta") }
+    var minutes by remember { mutableStateOf(60f) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var playlistId by remember { mutableStateOf<Long?>(null) }
+    AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Crear lista inteligente")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(genre,{genre=it},label={Text("Género o artista")},singleLine=true)
+            OutlinedTextField(decade,{decade=it},label={Text("Década o idioma (opcional)")},singleLine=true)
+            OutlinedTextField(mood,{mood=it},label={Text("Ambiente")},singleLine=true)
+            Text("Duración objetivo: ${minutes.toInt()} min")
+            Slider(value=minutes,onValueChange={minutes=it},valueRange=15f..180f,steps=10,enabled=!busy)
+            Text("Usa resultados musicales y duración conocida; no analiza BPM ni garantiza una duración exacta.",style=MaterialTheme.typography.bodySmall)
+            if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(message.isNotEmpty()) Text(message)
+        }
+    },confirmButton={
+        TextButton(enabled=!busy&&genre.isNotBlank(),onClick={
+            if(playlistId!=null){ val id=playlistId!!;onClose();navController.navigate(LocalPlaylistDestination(id)) }
+            else scope.launch {
+                busy=true
+                message=""
+                try {
+                    val query=listOf(genre,decade,mood).map{it.trim()}.filter{it.isNotEmpty()}.joinToString(" ")
+                    val hits=search.getSearchDataSong(query).lastOrNull()?.data.orEmpty().distinctBy{it.videoId}
+                    val chosen=mutableListOf<com.simohypers.limusic.domain.data.entities.SongEntity>()
+                    var seconds=0
+                    for(hit in hits) {
+                        val length=hit.durationSeconds ?: 0
+                        if(length<=0||seconds+length>minutes.toInt()*60) continue
+                        chosen.add(hit.toSongEntity())
+                        seconds+=length
+                    }
+                    if(chosen.isEmpty()) message="No se encontraron canciones con duración conocida. Probá otra búsqueda."
+                    else {
+                        val id=library.createLocalPlaylist("Smart · "+query)
+                        var saved=0
+                        for(song in chosen) {
+                            val result=library.addTrackToLocalPlaylist(id,song,"OK","OK","Error").lastOrNull()
+                            if(result is LocalResource.Success) saved++
+                        }
+                        playlistId=id
+                        message="Lista creada: $saved de ${chosen.size} canciones. Selección prevista: ${seconds/60} min."
+                    }
+                } catch(e:CancellationException){throw e} catch(e:Exception){message="No se pudo completar la lista. Revisá la conexión y la biblioteca."} finally {busy=false}
+            }
+        }) { Text(if(playlistId!=null) "Abrir lista" else "Generar") }
+    },dismissButton={TextButton(onClick=onClose,enabled=!busy){Text("Cerrar")}})
+}
