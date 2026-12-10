@@ -31,8 +31,6 @@ plugins {
 }
 
 android {
-    val abis = arrayOf("armeabi-v7a", "arm64-v8a", "x86_64")
-
     namespace = "com.simohypers.limusic"
     compileSdk = 37
 
@@ -71,6 +69,12 @@ android {
         }
     }
 
+    // One standalone APK for all supported ABIs; never publish a device-specific split.
+    splits {
+        abi { isEnable = false }
+        density { isEnable = false }
+    }
+
     bundle {
         language {
             enableSplit = false
@@ -86,14 +90,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            splits {
-                abi {
-                    isEnable = true
-                    reset()
-                    isUniversalApk = true
-                    include(*abis)
-                }
-            }
         }
         debug {
             isMinifyEnabled = false
