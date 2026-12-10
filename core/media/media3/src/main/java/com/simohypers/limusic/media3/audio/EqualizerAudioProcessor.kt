@@ -75,7 +75,7 @@ class EqualizerAudioProcessor(
 ) : BaseAudioProcessor() {
     private var sampleRate = 0
     private var channelCount = 0
-    private var lastMeterNs = 0L
+    private val studio = LunavelPcmStudio()
 
     /** The curve the coefficients below were built from; compared by identity, never by value. */
     private var appliedCurve: EqualizerCurve? = null
@@ -118,6 +118,7 @@ class EqualizerAudioProcessor(
 
     override fun onFlush() {
         state.fill(0.0)
+        studio.clear()
         LunavelAudioLevels.clear()
     }
 
@@ -128,6 +129,7 @@ class EqualizerAudioProcessor(
         sampleRate = 0
         channelCount = 0
         bypass = true
+        studio.clear()
         LunavelAudioLevels.clear()
     }
 
@@ -143,7 +145,7 @@ class EqualizerAudioProcessor(
             // to the previous one in the chain, so the two are never the same object.
             output.put(inputBuffer)
             output.flip()
-            reportLevel(output)
+            studio.process(output,sampleRate,channelCount)
             return
         }
 
@@ -165,25 +167,7 @@ class EqualizerAudioProcessor(
         }
 
         output.flip()
-        reportLevel(output)
-    }
-
-    private fun reportLevel(buffer: ByteBuffer) {
-        val now = System.nanoTime()
-        if (channelCount <= 0 || now - lastMeterNs < 70_000_000L) return
-        lastMeterNs = now
-        val pcm = buffer.duplicate().order(ByteOrder.nativeOrder())
-        var left = 0f
-        var right = 0f
-        val frameBytes = channelCount * 2
-        while (pcm.remaining() >= frameBytes) {
-            val l = kotlin.math.abs(pcm.short.toInt()) / 32768f
-            val r = if (channelCount > 1) kotlin.math.abs(pcm.short.toInt()) / 32768f else l
-            left = maxOf(left, l)
-            right = maxOf(right, r)
-            if (channelCount > 2) pcm.position(pcm.position() + (channelCount - 2) * 2)
-        }
-        LunavelAudioLevels.publish(left, right)
+        studio.process(output,sampleRate,channelCount)
     }
 
     /** Rebuild the coefficients if — and only if — the supplied curve is a different object. */
