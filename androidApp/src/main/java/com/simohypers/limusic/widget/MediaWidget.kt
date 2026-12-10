@@ -331,6 +331,7 @@ private fun ColorScheme.tones() = Tones(surfaceContainer, surfaceContainerHighes
 private data class Palette(
     val day: Tones,
     val night: Tones,
+    val skin: ThemePreset,
 ) {
     fun of(
         alpha: Float = 1f,
@@ -352,15 +353,15 @@ private fun colors(
         val look = Appearance.parse(raw, source, hex)
 
         fun tones(dark: Boolean): Tones {
-            val isDark = look.theme.alwaysDark || dark
+            val isDark = look.theme != ThemePreset.EDITORIAL_MINIMAL && (look.theme.alwaysDark || dark)
             val wallpaper =
                 if (look.theme == ThemePreset.MATERIAL_YOU || look.accent == Appearance.WALLPAPER) wallpaperColorScheme(context, isDark) else null
             return themeScheme(look, isDark, wallpaper).tones()
         }
         when (mode) {
-            DataStoreManager.THEME_MODE_SYSTEM -> Palette(tones(false), tones(true))
-            DataStoreManager.THEME_MODE_LIGHT -> tones(false).let { Palette(it, it) }
-            else -> tones(true).let { Palette(it, it) }
+            DataStoreManager.THEME_MODE_SYSTEM -> Palette(tones(false), tones(true), look.theme)
+            DataStoreManager.THEME_MODE_LIGHT -> tones(false).let { Palette(it, it, look.theme) }
+            else -> tones(true).let { Palette(it, it, look.theme) }
         }
     }.distinctUntilChanged()
 
@@ -419,7 +420,7 @@ private fun Widget(
     val root =
         GlanceModifier
             .fillMaxSize()
-            .cornerRadius(OUTER)
+            .then(if(palette.skin == ThemePreset.RETRO_CASSETTE || palette.skin == ThemePreset.VINYL_STUDIO || palette.skin == ThemePreset.EDITORIAL_MINIMAL) GlanceModifier.cornerRadius(6.dp) else GlanceModifier.cornerRadius(OUTER))
             .background(palette.of { surface })
             .clickable(actionStartActivity<MainActivity>())
     val wide = size.width >= size.height * 1.5f
