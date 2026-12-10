@@ -35,6 +35,19 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Slider
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.drawscope.rotate
+import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
+import com.simohypers.limusic.ui.theme.lunavelPanel
+import com.simohypers.limusic.ui.theme.isHardwareSkin
+import com.simohypers.limusic.ui.theme.isLunavelFullSkin
+import com.simohypers.limusic.ui.screen.home.EqualizerSection
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.simohypers.limusic.ui.theme.LocalLunavelSkin
@@ -305,7 +318,10 @@ private fun ClassicLayout(
             // On the lyrics page only the header above closes it (M3 Expressive's fullscreen lyrics).
             // Before the padding, so the side gutters hold too.
             Column(Modifier.then(if (lyricsPageClose != null) Modifier.keepDragsFromSheet() else Modifier).padding(horizontal = 24.dp)) {
-                WavySeekBar(
+                val skin = LocalLunavelSkin.current
+                if (skin.isHardwareSkin() || skin == ThemePreset.EDITORIAL_MINIMAL) {
+                    Slider(value=state.sliderValue.coerceIn(0f,100f),onValueChange=actions.onSliderChange,onValueChangeFinished=actions.onSliderChangeFinished,valueRange=0f..100f,enabled=!state.timelineState.isLive,modifier=Modifier.fillMaxWidth().lunavelPanel(skin))
+                } else WavySeekBar(
                     progressFraction = state.sliderValue / 100f,
                     isPlaying = state.controllerState.isPlaying,
                     activeColor = MaterialTheme.colorScheme.primary,
@@ -336,6 +352,11 @@ private fun ClassicLayout(
                     Column {
                         Spacer(Modifier.height(if (state.isShort) 8.dp else 16.dp))
                         ClassicTransportRow(state, actions)
+                        if(view==ClassicView.PLAYER && skin==ThemePreset.VINYL_STUDIO && !state.isShort) {
+                            var showEq by remember { mutableStateOf(false) }
+                            TextButton(onClick={showEq=true},modifier=Modifier.fillMaxWidth().lunavelPanel(skin)) { Text("Ecualizador · Studio") }
+                            if(showEq) AlertDialog(onDismissRequest={showEq=false},title={Text("LUNAVEL · Ecualizador")},text={Column(Modifier.verticalScroll(rememberScrollState())) { EqualizerSection() }},confirmButton={TextButton(onClick={showEq=false}) { Text("Cerrar") }})
+                        }
                         // Takes height from the gap above the cover, lifting everything but the bottom row.
                         if (!state.isShort) Spacer(Modifier.height(RAISE))
                     }
@@ -372,6 +393,8 @@ private fun PlayerView(
                     val gutter = (maxWidth - side) / 2
                     CoverPager(state, actions, side, gutter, isRepeatOne, onSwipeUp)
                 }
+                val skin = LocalLunavelSkin.current
+                if(skin.isHardwareSkin() || skin==ThemePreset.NEON_PULSE) LunavelStereoMeters(state.controllerState.isPlaying && !state.castState.isRemote,skin)
                 CoverLyricLine(state, typo().labelSmall, MaterialTheme.colorScheme.onBackground, Modifier.padding(horizontal = GUTTER))
                 Spacer(Modifier.height(14.dp))
             }
@@ -897,18 +920,18 @@ internal fun ClassicTransportRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // A short window gets lower pills, the same width.
-        val side = Modifier.width(80.dp).height(if (state.isShort) 48.dp else 64.dp)
+        val side = Modifier.weight(1f).height(if (state.isShort) 48.dp else 58.dp)
         val sideIcon = if (state.isShort) 28.dp else 32.dp
         FilledButton(LimusicIcons.SkipPrevious, side, shape, iconSize = sideIcon, enabled = control.isPreviousAvailable) {
             actions.onUIEvent(UIEvent.Previous)
         }
         FilledButton(
             if (control.isPlaying) LimusicIcons.Pause else LimusicIcons.PlayArrow,
-            Modifier.width(120.dp).height(if (state.isShort) 56.dp else 80.dp),
+            Modifier.weight(1.35f).height(if (state.isShort) 56.dp else 68.dp),
             shape,
             iconSize = if (state.isShort) 34.dp else 42.dp,
         ) { actions.onUIEvent(UIEvent.PlayPause) }
-        FilledButton(LimusicIcons.SkipNext, side, CircleShape, iconSize = sideIcon, enabled = control.isNextAvailable) {
+        FilledButton(LimusicIcons.SkipNext, side, shape, iconSize = sideIcon, enabled = control.isNextAvailable) {
             actions.onUIEvent(UIEvent.Next)
         }
     }
@@ -951,14 +974,16 @@ private fun FilledButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val skin = LocalLunavelSkin.current
+    val hardware = skin.isHardwareSkin()
     Box(
         modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f))
+            .then(if(hardware) Modifier.lunavelPanel(skin,enabled) else Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f)))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(iconSize))
+        Icon(icon, contentDescription = null, tint = if(hardware) MaterialTheme.colorScheme.primary.copy(alpha=if(enabled) 1f else .4f) else MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(iconSize))
     }
 }
 
@@ -988,6 +1013,15 @@ private fun LunavelSkinArtwork(state: NowPlayingContentState, actions: NowPlayin
     val primary = MaterialTheme.colorScheme.primary
     val fg = MaterialTheme.colorScheme.onSurface
     val cover = state.screenData.thumbnailURL
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(state.controllerState.isPlaying,skin) {
+        if(state.controllerState.isPlaying && skin.isHardwareSkin()) {
+            while(true) {
+                rotation.animateTo(rotation.value+360f,tween(1800,easing=LinearEasing))
+                rotation.snapTo(rotation.value%360f)
+            }
+        }
+    }
     Box(Modifier.fillMaxSize().doubleTapToLike(state.controllerState.isLiked, onLike = { actions.onUIEvent(UIEvent.ToggleLike) }, onLongPress = actions.onShowMoreSheet), contentAlignment = Alignment.Center) {
         when (skin) {
             ThemePreset.AURORA_GLASS -> {
@@ -1022,6 +1056,7 @@ private fun LunavelSkinArtwork(state: NowPlayingContentState, actions: NowPlayin
                             drawCircle(Color(0xFFC3B5A1),r,c)
                             drawCircle(Color(0xFF27231F),r*.58f,c)
                             drawCircle(Color(0xFFC3B5A1),r*.19f,c)
+                            rotate(rotation.value,c) { for(i in 0..5) rotate(i*60f,c) { drawLine(Color(0xFFE6D1B0),Offset(c.x,c.y-r*.52f),Offset(c.x,c.y-r*.24f),strokeWidth=3.dp.toPx()) } }
                         }
                         drawLine(Color(0xFF997A52),Offset(size.width*.27f,size.height*.85f),Offset(size.width*.73f,size.height*.85f),strokeWidth=3.dp.toPx())
                     }
@@ -1031,11 +1066,13 @@ private fun LunavelSkinArtwork(state: NowPlayingContentState, actions: NowPlayin
             ThemePreset.VINYL_STUDIO -> {
                 Canvas(Modifier.fillMaxSize()) {
                     val r=size.minDimension*.48f
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF63584E),Color(0xFF242120),Color(0xFF62544A))))
                     drawCircle(Color(0xFF161616),r)
-                    for(i in 1..18) drawCircle(Color(0xFF424242),r*(.42f+i*.03f),style=Stroke(1.dp.toPx()))
+                    for(i in 1..19) drawCircle(Color(0xFF424242),r*(.42f+i*.028f),style=Stroke(1.dp.toPx()))
+                    rotate(rotation.value) { drawArc(Color.White.copy(alpha=.15f),-40f,65f,false,topLeft=Offset(center.x-r*.84f,center.y-r*.84f),size=androidx.compose.ui.geometry.Size(r*1.68f,r*1.68f),style=Stroke(7.dp.toPx())) }
                     drawLine(Color(0xFFB9AC98),Offset(size.width*.88f,size.height*.08f),Offset(size.width*.77f,size.height*.62f),strokeWidth=6.dp.toPx())
                 }
-                AsyncImage(model=cover,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize(.40f).clip(CircleShape))
+                AsyncImage(model=cover,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize(.40f).graphicsLayer { rotationZ=rotation.value }.clip(CircleShape))
                 Box(Modifier.size(9.dp).background(Color(0xFFBFB7AF),CircleShape))
             }
             ThemePreset.EDITORIAL_MINIMAL -> {
@@ -1048,6 +1085,44 @@ private fun LunavelSkinArtwork(state: NowPlayingContentState, actions: NowPlayin
                 }
             }
             else -> ArtworkImage(cover,Modifier.fillMaxSize())
+        }
+    }
+}
+
+
+/** Peak needles read decoded PCM, never random animation. Zero when paused/remote. */
+@Composable
+private fun LunavelStereoMeters(playing: Boolean, skin: ThemePreset) {
+    val level by LunavelAudioLevels.levels.collectAsStateWithLifecycle()
+    val primary = MaterialTheme.colorScheme.primary
+    Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        listOf("L" to level.left,"R" to level.right).forEach { (label,raw) ->
+            val value = if(playing && level.available) raw else 0f
+            Column(Modifier.weight(1f).lunavelPanel(skin).padding(4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Canvas(Modifier.fillMaxWidth().height(42.dp)) {
+                    if(skin.isHardwareSkin()) {
+                        drawRect(Brush.verticalGradient(listOf(Color(0xFFFFDE9E),Color(0xFFBE7738))))
+                        val pivot=Offset(size.width/2,size.height*.92f)
+                        val radius=size.height*.78f
+                        for(i in 0..10) {
+                            val deg=-64f+i*12.8f
+                            rotate(deg,pivot) {
+                                drawLine(if(i>8) Color(0xFF9F2121) else Color(0xFF433020),Offset(pivot.x,pivot.y-radius),Offset(pivot.x,pivot.y-radius*.82f),strokeWidth=1.5.dp.toPx())
+                            }
+                        }
+                        val normalized=kotlin.math.sqrt(value.coerceIn(0f,1f))
+                        rotate(-64f+128f*normalized,pivot) { drawLine(Color(0xFF681F1D),pivot,Offset(pivot.x,pivot.y-radius*.92f),strokeWidth=2.dp.toPx()) }
+                        drawCircle(Color(0xFF4E3425),3.dp.toPx(),pivot)
+                    } else {
+                        for(i in 0..15) {
+                            val x=size.width*i/16f
+                            val lit=value>=i/16f && value>0f
+                            drawRect(if(lit) primary else primary.copy(alpha=.14f),topLeft=Offset(x,6f),size=androidx.compose.ui.geometry.Size((size.width/16f-3f).coerceAtLeast(1f),size.height-12f))
+                        }
+                    }
+                }
+                Text("$label · "+if(playing && level.available) "PCM" else "—",style=typo().labelSmall)
+            }
         }
     }
 }
