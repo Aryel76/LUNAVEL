@@ -101,7 +101,7 @@ internal val AmoledDark =
     Palette(0xFF000000, 0xFFFAFAFA, 0xFF171717, 0xFFFAFAFA, 0xFF0A0A0A, 0xFF171717, 0xFFFAFAFA, 0xFF0F0F0F, 0xFFA1A1A1, 0xFF242424, 0xFF737373, 0xFFFF6467)
 
 /** Desktop's eight accent swatches, mid-tones that read as a fill under white text in both modes. */
-val AccentSwatches = listOf("E11D48", "EA580C", "D97706", "16A34A", "0D9488", "2563EB", "7C3AED", "DB2777")
+val AccentSwatches = listOf("A995E8", "E59CA7", "E7BA82", "8AC7B5", "6CC6D5", "87A7E8", "B6A4F3", "DA9BC9")
 
 /** Material You's seed where there is no wallpaper colour (below Android 12): desktop's purple. */
 internal val MaterialYouSeed = Color(0xFF6750A4)
