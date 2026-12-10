@@ -30,6 +30,11 @@ enum class ThemePreset(
     NEON("Neon", NeonLight, NeonDark, body = AppFont.OUTFIT, heading = AppFont.OUTFIT, radius = 8f),
     BREEZE("Breeze", BreezeLight, BreezeDark, body = AppFont.DM_SANS, heading = AppFont.DM_SANS, radius = 8f),
     AMOLED("AMOLED", AmoledDark, AmoledDark, alwaysDark = true),
+    AURORA_GLASS("Aurora Glass", AuroraSkinLight, AuroraSkinDark, body = AppFont.DM_SANS, heading = AppFont.OUTFIT, radius = 13f),
+    NEON_PULSE("Neon Pulse", PulseSkin, PulseSkin, alwaysDark = true, body = AppFont.OUTFIT, heading = AppFont.OXANIUM, radius = 4f),
+    RETRO_CASSETTE("Retro Cassette", CassetteSkin, CassetteSkin, alwaysDark = true, body = AppFont.IBM_PLEX_SANS, heading = AppFont.IBM_PLEX_SANS, radius = 3f),
+    VINYL_STUDIO("Vinyl Studio DJ", VinylSkin, VinylSkin, alwaysDark = true, body = AppFont.IBM_PLEX_SANS, heading = AppFont.OUTFIT, radius = 5f),
+    EDITORIAL_MINIMAL("Editorial Minimal", EditorialSkinLight, EditorialSkinDark, body = AppFont.SYSTEM, heading = AppFont.SYSTEM, radius = 2f),
     MATERIAL_YOU("Material You", body = AppFont.GOOGLE_SANS, heading = AppFont.GOOGLE_SANS, radius = 12f),
 }
 
@@ -43,7 +48,7 @@ const val DEFAULT_RADIUS = 7.2f
  */
 @Serializable
 data class Appearance(
-    val theme: ThemePreset = ThemePreset.DEFAULT,
+    val theme: ThemePreset = ThemePreset.AURORA_GLASS,
     // "RRGGBB", [WALLPAPER], or null for the theme's own accent.
     val accent: String? = null,
     // Hue (HCT, 0-360) of the Default theme's greys.
