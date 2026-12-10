@@ -1,6 +1,13 @@
 package com.simohypers.limusic.ui.component
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.simohypers.limusic.ui.theme.LocalLunavelSkin
+import com.simohypers.limusic.ui.theme.ThemePreset
+import com.simohypers.limusic.ui.theme.isLunavelFullSkin
+import com.simohypers.limusic.ui.theme.lunavelPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +84,20 @@ fun LimusicNavigationBar(
     onReselect: (KClass<*>) -> Unit = {},
 ) {
     val (currentTab, onTabClick) = rememberTabClicks(navController, tabs, onReselect)
+    val skin = LocalLunavelSkin.current
+    if (skin.isLunavelFullSkin()) {
+        Row(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=8.dp,vertical=5.dp).lunavelPanel(skin).padding(4.dp), horizontalArrangement=Arrangement.spacedBy(3.dp), verticalAlignment=Alignment.CenterVertically) {
+            tabs.forEachIndexed { index, tab ->
+                val active = currentTab == index
+                val accent = MaterialTheme.colorScheme.primary
+                Column(Modifier.weight(1f).height(if(compact) 48.dp else 60.dp).lunavelPanel(skin,active).clickable { onTabClick(index) }.padding(3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                    Icon(tab.icon,contentDescription=stringResource(tab.title),tint=if(active) accent else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(22.dp))
+                    if(!compact) Text(stringResource(tab.title),style=typo().bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(active) accent else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+        return
+    }
     Column(modifier) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         NavigationBar(
