@@ -54,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -492,6 +493,15 @@ fun SearchScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(SearchTitleHeight)) }
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "lunavel_radio") {
+                                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    Text("LUNAVEL Radio",style=typo().titleLarge)
+                                    Text("Buscar emisiones en vivo disponibles en YouTube",style=typo().bodySmall)
+                                    for((label,query) in listOf("Argentina" to "radio Argentina en vivo", "Cuarteto y cumbia" to "radio cuarteto cumbia en vivo", "Internacional" to "live music radio stream")) {
+                                        TextButton(onClick={runSearch(query);showChip(SearchType.VIDEOS)}) { Text(label) }
+                                    }
+                                }
+                            }
                             if (searchHistory.isNotEmpty()) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "recent") {
                                     RecentSearches(
