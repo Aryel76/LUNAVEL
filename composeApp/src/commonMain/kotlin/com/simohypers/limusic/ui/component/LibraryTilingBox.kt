@@ -2,6 +2,10 @@ package com.simohypers.limusic.ui.component
 
 import com.simohypers.limusic.ui.screen.home.toShortcut
 import com.simohypers.limusic.ui.theme.rounded
+import com.simohypers.limusic.ui.theme.LocalLunavelSkin
+import com.simohypers.limusic.ui.theme.ThemePreset
+import com.simohypers.limusic.ui.theme.isHardwareSkin
+import com.simohypers.limusic.ui.theme.lunavelPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -138,11 +142,12 @@ private fun QuickTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val skin = LocalLunavelSkin.current
     val container = MaterialTheme.colorScheme.surfaceContainerHigh
     val accent = MaterialTheme.colorScheme.primary
     Card(
         onClick = onClick,
-        modifier = modifier.height(72.dp),
+        modifier = modifier.height(if(skin.isHardwareSkin()) 84.dp else 72.dp).lunavelPanel(skin),
         shape = rounded(18.dp),
         colors = CardDefaults.cardColors(containerColor = container),
     ) {
@@ -276,6 +281,24 @@ fun PlaylistShelf(
     loading: Boolean,
     onNewPlaylist: () -> Unit,
 ) {
+    val skin = LocalLunavelSkin.current
+    if(skin.isHardwareSkin() && !loading) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            val columns = if(skin==ThemePreset.RETRO_CASSETTE) 3 else 2
+            playlists.take(6).chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    group.forEach { item ->
+                        Box(Modifier.weight(1f)) {
+                            HomeItemContentPlaylist(onClick={navController.openLibraryItem(item)},data=item,thumbSize=ShelfThumb,fillMaxWidth=true,menu=item.toShortcut())
+                        }
+                    }
+                    repeat(columns-group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            NewPlaylistTile(onNewPlaylist, Modifier.width(ShelfThumb))
+        }
+        return
+    }
     LazyRow(contentPadding = PaddingValues(horizontal = 6.dp)) {
         item {
             NewPlaylistTile(onNewPlaylist, Modifier.width(ShelfThumb))
