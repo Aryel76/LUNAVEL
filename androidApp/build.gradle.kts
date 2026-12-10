@@ -37,7 +37,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.arielmoon.moonmusic"
+        applicationId = "com.arielmoon.lunavel"
         minSdk = 26
         targetSdk = 36
         versionName =
@@ -97,7 +97,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            // Keep MOON MUSIC separate from the original Limusic app.
+            // Keep LUNAVEL separate from the original Limusic app.
             signingConfig = signingConfigs.findByName("limusic") ?: signingConfigs.getByName("debug")
         }
     }
