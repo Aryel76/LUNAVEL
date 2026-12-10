@@ -6,7 +6,17 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontFamily
+import com.simohypers.limusic.ui.theme.LocalLunavelSkin
+import com.simohypers.limusic.ui.theme.ThemePreset
+import com.simohypers.limusic.ui.theme.isLunavelFullSkin
+import com.simohypers.limusic.ui.theme.isHardwareSkin
+import com.simohypers.limusic.ui.theme.lunavelPanel
+import com.simohypers.limusic.ui.theme.LunavelSectionLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -490,18 +500,82 @@ fun HomeItemContentPlaylist(
     // What a long press opens the ⋮ menu on, desktop's right-click; null for no long press.
     menu: Shortcut? = data.menuShortcut(),
 ) {
+    val skin = LocalLunavelSkin.current
     val titleColor = if (forceDark) Color.White else MaterialTheme.colorScheme.onSurface
     val textWidth = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier.width(thumbSize)
     val (hoverModifier, hovered) = rememberCardHover(enabled = onPlay != null)
     // A count, not a flag: a second long press while the first menu still waits on a fetch gets a fresh one.
     var menuRequest by remember { mutableIntStateOf(0) }
     if (menu != null && menuRequest > 0) key(menuRequest) { ItemMenu(menu, onClose = { menuRequest = 0 }) }
+    if (skin == ThemePreset.RETRO_CASSETTE || skin == ThemePreset.VINYL_STUDIO) {
+        val title = when (data) {
+            is Content -> data.title
+            is LocalPlaylistEntity -> data.title
+            is PlaylistsResult -> data.title
+            is AlbumEntity -> data.title
+            is PlaylistEntity -> data.title
+            is ResultSingle -> data.title
+            is ResultAlbum -> data.title
+            is ResultPlaylist -> data.title
+            is PodcastsEntity -> data.title
+            is AlbumsResult -> data.title
+            else -> null
+        }
+        val art = when(data) {
+            is Content -> data.thumbnails.lastOrNull()?.url
+            is LocalPlaylistEntity -> data.thumbnail
+            is PlaylistsResult -> data.thumbnails.lastOrNull()?.url
+            is AlbumEntity -> data.thumbnails
+            is PlaylistEntity -> data.thumbnails
+            is ResultSingle -> data.thumbnails.lastOrNull()?.url
+            is ResultAlbum -> data.thumbnails.lastOrNull()?.url
+            is ResultPlaylist -> data.thumbnails.lastOrNull()?.url
+            is PodcastsEntity -> data.thumbnail
+            is AlbumsResult -> data.thumbnails.lastOrNull()?.url
+            else -> null
+        }
+        if (title != null) {
+            val cassette = skin == ThemePreset.RETRO_CASSETTE
+            Column(Modifier.then(hoverModifier).then(if(fillMaxWidth) Modifier.fillMaxWidth() else Modifier.width(thumbSize+20.dp)).padding(5.dp).lunavelPanel(skin).combinedClickable(onLongClick=if(menu!=null) ({menuRequest++}) else null,onClick=onClick).padding(7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().aspectRatio(if(cassette) 1.45f else 1f).lunavelPanel(skin),contentAlignment=Alignment.Center) {
+                    if (cassette) {
+                        AsyncImage(model=art,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize(),alpha=.22f)
+                        Canvas(Modifier.fillMaxSize()) {
+                            val r=size.height*.21f
+                            drawRect(Color(0xFF161412),topLeft=Offset(size.width*.07f,size.height*.31f),size=androidx.compose.ui.geometry.Size(size.width*.86f,size.height*.43f))
+                            for(x in listOf(.27f,.73f)) {
+                                val center=Offset(size.width*x,size.height*.52f)
+                                drawCircle(Color(0xFFBBA68D),r,center)
+                                drawCircle(Color(0xFF302922),r*.58f,center)
+                                drawCircle(Color(0xFFE0CAB0),r*.21f,center)
+                            }
+                        }
+                    } else {
+                        Canvas(Modifier.fillMaxSize()) {
+                            for(i in 0..4) {
+                                val x=size.width*(.08f+i*.045f)
+                                drawRect(Color(0xFF8F7962),topLeft=Offset(x,size.height*.08f),size=androidx.compose.ui.geometry.Size(size.width*.68f,size.height*.72f))
+                                drawRect(Color(0xFF25211E),topLeft=Offset(x+2f,size.height*.08f+2f),size=androidx.compose.ui.geometry.Size(size.width*.68f-4f,size.height*.72f-4f))
+                            }
+                        }
+                        AsyncImage(model=art,contentDescription=null,placeholder=rememberHolderPainter(),error=rememberHolderPainter(),contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize(.68f).clip(RoundedCornerShape(2.dp)))
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(23.dp).background(Color(0xFF654830)),contentAlignment=Alignment.Center) { Text("LUNAVEL",style=typo().labelSmall,color=Color(0xFFE6CFAB)) }
+                    }
+                    if(onPlay!=null) HoverPlayButton(visible=hovered,onClick=onPlay)
+                }
+                Text(title,modifier=Modifier.fillMaxWidth().padding(top=6.dp).background(if(cassette) Color(0xFFE5CFAC) else Color.Transparent).padding(5.dp),fontFamily=if(cassette) FontFamily.Cursive else FontFamily.Default,color=if(cassette) Color(0xFF31251C) else titleColor,maxLines=2,overflow=TextOverflow.Ellipsis,style=typo().titleSmall)
+                if(subtitle!=null) Text(subtitle,style=typo().bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
+            return
+        }
+    }
     Box(
         Modifier
             .then(hoverModifier)
             .wrapContentSize()
             .focusable(true)
             .clip(rounded(8.dp))
+            .lunavelPanel(skin)
             .combinedClickable(onLongClick = if (menu != null) ({ menuRequest++ }) else null, onClick = onClick),
     ) {
         Column(
