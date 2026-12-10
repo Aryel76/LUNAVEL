@@ -75,6 +75,8 @@ val LocalAppColors = staticCompositionLocalOf { DarkAppColors }
 /** True in dark theme. Provided by [AppTheme] so platform glass (blur/tint) can adapt reliably. */
 val LocalIsDarkTheme = staticCompositionLocalOf { true }
 
+val LocalLunavelSkin = staticCompositionLocalOf { ThemePreset.DEFAULT }
+
 /**
  * The dark scheme to use for immersive screens while the app itself is on the light theme.
  * Provided by [AppTheme], consumed by [ForceDarkContent]; null only outside of [AppTheme].
@@ -248,6 +250,7 @@ fun AppTheme(
                 LocalContentColor provides colorScheme.onSurfaceVariant,
                 LocalAppColors provides if (isDark) DarkAppColors else LightAppColors,
                 LocalIsDarkTheme provides isDark,
+                LocalLunavelSkin provides appearance.theme,
                 LocalForcedDarkColorScheme provides forcedDarkScheme,
                 LocalAppFonts provides fonts,
                 LocalAppScheme provides (colorScheme to isDark),
