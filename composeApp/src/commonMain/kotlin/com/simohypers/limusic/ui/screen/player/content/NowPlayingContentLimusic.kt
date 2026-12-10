@@ -34,6 +34,11 @@ import com.simohypers.limusic.ui.theme.rememberThemeScheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.simohypers.limusic.ui.theme.LocalLunavelSkin
+import com.simohypers.limusic.ui.theme.ThemePreset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
@@ -422,7 +427,10 @@ private fun CoverPager(
         key = { index -> artworkPageKey("artwork", state.artworkQueue, index) },
     ) { page ->
         if (page == state.currentOrderIndex) {
-            CurrentArtwork(state, actions)
+            val skin = LocalLunavelSkin.current
+            if (!(state.screenData.isVideo && state.shouldShowVideo) && skin in listOf(ThemePreset.AURORA_GLASS, ThemePreset.NEON_PULSE, ThemePreset.RETRO_CASSETTE, ThemePreset.VINYL_STUDIO, ThemePreset.EDITORIAL_MINIMAL)) {
+                LunavelSkinArtwork(state, actions, skin)
+            } else CurrentArtwork(state, actions)
         } else {
             val url = state.artworkQueue.getOrNull(page)?.thumbnails?.maxByOrNull { it.width * it.height }?.url
             ArtworkImage(url = url, modifier = Modifier.fillMaxSize())
@@ -877,6 +885,12 @@ internal fun ClassicTransportRow(
     actions: NowPlayingContentActions,
 ) {
     val control = state.controllerState
+    val shape = when (LocalLunavelSkin.current) {
+        ThemePreset.RETRO_CASSETTE, ThemePreset.VINYL_STUDIO -> RoundedCornerShape(5.dp)
+        ThemePreset.NEON_PULSE -> RoundedCornerShape(14.dp)
+        ThemePreset.EDITORIAL_MINIMAL -> RoundedCornerShape(2.dp)
+        else -> CircleShape
+    }
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -885,13 +899,13 @@ internal fun ClassicTransportRow(
         // A short window gets lower pills, the same width.
         val side = Modifier.width(80.dp).height(if (state.isShort) 48.dp else 64.dp)
         val sideIcon = if (state.isShort) 28.dp else 32.dp
-        FilledButton(LimusicIcons.SkipPrevious, side, CircleShape, iconSize = sideIcon, enabled = control.isPreviousAvailable) {
+        FilledButton(LimusicIcons.SkipPrevious, side, shape, iconSize = sideIcon, enabled = control.isPreviousAvailable) {
             actions.onUIEvent(UIEvent.Previous)
         }
         FilledButton(
             if (control.isPlaying) LimusicIcons.Pause else LimusicIcons.PlayArrow,
             Modifier.width(120.dp).height(if (state.isShort) 56.dp else 80.dp),
-            CircleShape,
+            shape,
             iconSize = if (state.isShort) 34.dp else 42.dp,
         ) { actions.onUIEvent(UIEvent.PlayPause) }
         FilledButton(LimusicIcons.SkipNext, side, CircleShape, iconSize = sideIcon, enabled = control.isNextAvailable) {
@@ -965,5 +979,75 @@ private fun OutlinedButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+    }
+}
+
+
+@Composable
+private fun LunavelSkinArtwork(state: NowPlayingContentState, actions: NowPlayingContentActions, skin: ThemePreset) {
+    val primary = MaterialTheme.colorScheme.primary
+    val fg = MaterialTheme.colorScheme.onSurface
+    val cover = state.screenData.thumbnailURL
+    Box(Modifier.fillMaxSize().doubleTapToLike(state.controllerState.isLiked, onLike = { actions.onUIEvent(UIEvent.ToggleLike) }, onLongPress = actions.onShowMoreSheet), contentAlignment = Alignment.Center) {
+        when (skin) {
+            ThemePreset.AURORA_GLASS -> {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(34.dp)).background(Brush.linearGradient(listOf(primary, Color(0xFF77C8D7),Color(0xFFDCA6E9)))).padding(12.dp)) {
+                    ArtworkImage(cover,Modifier.fillMaxSize())
+                }
+            }
+            ThemePreset.NEON_PULSE -> {
+                Canvas(Modifier.fillMaxSize()) {
+                    val r=size.minDimension*.45f
+                    drawCircle(primary.copy(alpha=.24f),r,style=Stroke(14.dp.toPx()))
+                    drawCircle(primary,r,style=Stroke(2.dp.toPx()))
+                    drawCircle(Color(0xFFE48CF9),r*.92f,style=Stroke(2.dp.toPx()))
+                }
+                AsyncImage(model=cover,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize(.78f).clip(CircleShape))
+            }
+            ThemePreset.RETRO_CASSETTE -> {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF44372D)).border(1.dp,Color(0xFFAA937D),RoundedCornerShape(8.dp)).padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Row(Modifier.fillMaxWidth().background(Color(0xFFE9D5B4)).padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        ArtworkImage(cover,Modifier.size(42.dp))
+                        Column(Modifier.weight(1f).padding(start=8.dp)) {
+                            Text(state.screenData.nowPlayingTitle,color=Color(0xFF30251A),maxLines=1)
+                            Text("LUNAVEL · LX-90",color=Color(0xFF67503C),style=typo().labelSmall)
+                        }
+                        Text("A",color=Color(0xFF30251A))
+                    }
+                    Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+                        drawRect(Color(0xFF191715))
+                        val r=size.height*.36f
+                        for (x in listOf(size.width*.27f,size.width*.73f)) {
+                            val c=Offset(x,size.height/2)
+                            drawCircle(Color(0xFFC3B5A1),r,c)
+                            drawCircle(Color(0xFF27231F),r*.58f,c)
+                            drawCircle(Color(0xFFC3B5A1),r*.19f,c)
+                        }
+                        drawLine(Color(0xFF997A52),Offset(size.width*.27f,size.height*.85f),Offset(size.width*.73f,size.height*.85f),strokeWidth=3.dp.toPx())
+                    }
+                    Text("STEREO CASSETTE",color=Color(0xFFF3E1C5),style=typo().labelSmall,modifier=Modifier.padding(top=6.dp))
+                }
+            }
+            ThemePreset.VINYL_STUDIO -> {
+                Canvas(Modifier.fillMaxSize()) {
+                    val r=size.minDimension*.48f
+                    drawCircle(Color(0xFF161616),r)
+                    for(i in 1..18) drawCircle(Color(0xFF424242),r*(.42f+i*.03f),style=Stroke(1.dp.toPx()))
+                    drawLine(Color(0xFFB9AC98),Offset(size.width*.88f,size.height*.08f),Offset(size.width*.77f,size.height*.62f),strokeWidth=6.dp.toPx())
+                }
+                AsyncImage(model=cover,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize(.40f).clip(CircleShape))
+                Box(Modifier.size(9.dp).background(Color(0xFFBFB7AF),CircleShape))
+            }
+            ThemePreset.EDITORIAL_MINIMAL -> {
+                Column(Modifier.fillMaxSize().padding(horizontal=10.dp)) {
+                    Text("L U N A V E L",style=typo().labelSmall,color=fg)
+                    Spacer(Modifier.height(8.dp))
+                    AsyncImage(model=cover,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.weight(1f).fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    Text(state.screenData.artistName,style=typo().titleMedium,color=fg,maxLines=1)
+                }
+            }
+            else -> ArtworkImage(cover,Modifier.fillMaxSize())
+        }
     }
 }
