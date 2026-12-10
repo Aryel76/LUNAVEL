@@ -48,6 +48,8 @@ import com.simohypers.limusic.ui.theme.lunavelPanel
 import com.simohypers.limusic.ui.theme.isHardwareSkin
 import com.simohypers.limusic.ui.theme.isLunavelFullSkin
 import com.simohypers.limusic.ui.screen.home.EqualizerSection
+import com.simohypers.limusic.ui.screen.home.LunavelMixDialog
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.simohypers.limusic.ui.theme.LocalLunavelSkin
@@ -232,7 +234,7 @@ internal fun ClassicLyricsPage(
 }
 
 /** What the middle of the Classic page shows. The controls under it are the same for all three. */
-private enum class ClassicView { PLAYER, QUEUE, LYRICS }
+private enum class ClassicView { PLAYER, QUEUE, LYRICS, PARTY }
 
 /** The Classic page; with [lyricsPageClose] it is [ClassicLyricsPage], held on Lyrics. */
 @Composable
@@ -312,6 +314,7 @@ private fun ClassicLayout(
                 when (shown) {
                     ClassicView.PLAYER -> PlayerView(state, actions, onSwipeUp = { view = ClassicView.QUEUE })
                     ClassicView.QUEUE -> QueueView(state, actions)
+                    ClassicView.PARTY -> LunavelPartyView(state,actions,onClose={view=ClassicView.PLAYER})
                     ClassicView.LYRICS -> LyricsView(sharedViewModel, state, actions, onClose = lyricsPageClose ?: actions.onDismiss)
                 }
             }
@@ -362,6 +365,14 @@ private fun ClassicLayout(
                     }
                 }
                 if (lyricsPageClose == null) {
+                    if(!state.isShort && view==ClassicView.PLAYER) {
+                        var mixOpen by remember { mutableStateOf(false) }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick={view=ClassicView.PARTY},modifier=Modifier.weight(1f)) { Text("Party") }
+                            TextButton(onClick={mixOpen=true},modifier=Modifier.weight(1f)) { Text("Studio") }
+                        }
+                        if(mixOpen) LunavelMixDialog {mixOpen=false}
+                    }
                     Spacer(Modifier.height(if (state.isShort) 12.dp else 28.dp))
                     BottomRow(state, actions, view, onQueue = { toggle(ClassicView.QUEUE) }, onLyrics = { toggle(ClassicView.LYRICS) })
                 }
@@ -508,6 +519,12 @@ private fun LyricsView(
             }
         }
         NowPlayingSongHeader(state, actions)
+        val lyricScale by sharedViewModel.getLyricsTextSize().collectAsStateWithLifecycle(initialValue=1f)
+        Row(Modifier.fillMaxWidth().padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+            Text("Karaoke",style=typo().titleMedium)
+            TextButton(onClick={sharedViewModel.setLyricsTextSize((lyricScale-.1f).coerceIn(.8f,1.5f))}){Text("A−")}
+            TextButton(onClick={sharedViewModel.setLyricsTextSize((lyricScale+.1f).coerceIn(.8f,1.5f))}){Text("A+")}
+        }
         // A drag on the lines scrolls them and never pulls the player down: only the header does.
         ClassicLyricsBody(sharedViewModel, onOpenLyricsSettings = actions.onOpenLyricsSettings, modifier = Modifier.weight(1f).keepDragsFromSheet())
     }
@@ -1124,5 +1141,46 @@ private fun LunavelStereoMeters(playing: Boolean, skin: ThemePreset) {
                 Text("$label · "+if(playing && level.available) "PCM" else "—",style=typo().labelSmall)
             }
         }
+    }
+}
+
+
+/** A full artwork replacement, responding to real decoded PCM peaks without strobing. */
+@Composable
+private fun LunavelPartyView(state:NowPlayingContentState,actions:NowPlayingContentActions,onClose:()->Unit) {
+    val level by LunavelAudioLevels.levels.collectAsStateWithLifecycle()
+    val playing=state.controllerState.isPlaying && !state.castState.isRemote
+    val left=if(playing && level.available) level.left else 0f
+    val right=if(playing && level.available) level.right else 0f
+    val accent=MaterialTheme.colorScheme.primary
+    var mode by rememberSaveable {mutableStateOf(0)}
+    Column(Modifier.fillMaxSize().background(Color(0xFF10121E)).padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            TextButton(onClick=onClose){Text("Volver")}
+            Text("LUNAVEL PARTY",color=Color.White,modifier=Modifier.weight(1f),maxLines=1)
+            TextButton(onClick={mode=(mode+1)%2}){Text(if(mode==0)"Barras" else "Círculo")}
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val r=size.minDimension*.35f
+                if(mode==0) {
+                    drawCircle(accent.copy(alpha=.22f),r*(1f+left*.3f),style=Stroke(18.dp.toPx()))
+                    drawCircle(Color(0xFF67D8E8).copy(alpha=.6f),r*(.95f+right*.25f),style=Stroke(4.dp.toPx()))
+                    for(i in 0..35) rotate(i*10f) {
+                        val v=if(i<18) left else right
+                        drawLine(accent,Offset(center.x,center.y-r),Offset(center.x,center.y-r-v*r*.24f),strokeWidth=3.dp.toPx())
+                    }
+                } else {
+                    val w=size.width/2
+                    drawRect(accent.copy(alpha=.14f),topLeft=Offset(8f,0f),size=androidx.compose.ui.geometry.Size(w-16f,size.height))
+                    drawRect(Color(0xFF67D8E8).copy(alpha=.14f),topLeft=Offset(w+8f,0f),size=androidx.compose.ui.geometry.Size(w-16f,size.height))
+                    drawRect(accent,topLeft=Offset(8f,size.height*(1-left)),size=androidx.compose.ui.geometry.Size(w-16f,size.height*left))
+                    drawRect(Color(0xFF67D8E8),topLeft=Offset(w+8f,size.height*(1-right)),size=androidx.compose.ui.geometry.Size(w-16f,size.height*right))
+                }
+            }
+            if(mode==0) AsyncImage(model=state.screenData.thumbnailURL,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxWidth(.38f).aspectRatio(1f).clip(CircleShape))
+        }
+        Text(state.screenData.nowPlayingTitle,color=Color.White,fontSize=20.sp,maxLines=1)
+        Text(if(playing&&level.available) "Nivel estéreo PCM" else "Sin medición PCM disponible",color=Color.LightGray,fontSize=12.sp)
     }
 }
