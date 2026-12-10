@@ -1,0 +1,99 @@
+package com.simohypers.limusic.media3.audio
+
+import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.*
+
+/** PCM16 stereo DSP; spectrum via windowed Goertzel bands, tempo from onset envelope autocorrelation. */
+internal class LunavelPcmStudio {
+    private var lowL=0.0
+    private var lowR=0.0
+    private val envelope=DoubleArray(1200)
+    private var cursor=0
+    private var count=0
+    private var frame=0
+    private var energy=0.0
+    private var previous=0.0
+    private var bpm:Int?=null
+    private var nextEstimate=0
+    private val ring=DoubleArray(1024)
+    private var ringPos=0
+    private var ringCount=0
+    private var lastReport=0L
+    private var peakL=0f
+    private var peakR=0f
+    fun clear() {
+        lowL=0.0;lowR=0.0;cursor=0;count=0;frame=0;energy=0.0;previous=0.0;bpm=null;nextEstimate=0
+        ringPos=0;ringCount=0;lastReport=0;peakL=0f;peakR=0f
+    }
+    fun process(buffer:ByteBuffer,rate:Int,channels:Int) {
+        if(rate<=0||channels<=0) return
+        val settings=LunavelAudioLevels.settings.value
+        val stereo=channels==2
+        val effect=stereo && settings!=com.simohypers.limusic.domain.data.player.LunavelSoundSettings()
+        val alpha=1-exp(-2*PI*140/rate)
+        val boost=10.0.pow(settings.bassDb/20.0)-1
+        val headroom=1/(1+boost+.5*max(0.0,settings.width.toDouble()-1))
+        val pcm=buffer.duplicate().order(ByteOrder.nativeOrder())
+        val block=max(1,rate/100)
+        while(pcm.remaining()>=channels*2) {
+            val pos=pcm.position()
+            var l=pcm.short.toDouble()/32768
+            var r=if(channels>1) pcm.short.toDouble()/32768 else l
+            if(effect) {
+                lowL+=alpha*(l-lowL); lowR+=alpha*(r-lowR)
+                l+=lowL*boost;r+=lowR*boost
+                val mid=(l+r)/2;val side=(l-r)/2*settings.width
+                l=(mid+side)*headroom*(1-max(0f,settings.balance))
+                r=(mid-side)*headroom*(1+min(0f,settings.balance))
+                pcm.putShort(pos,(l.coerceIn(-1.0,.999969)*32768).toInt().toShort())
+                pcm.putShort(pos+2,(r.coerceIn(-1.0,.999969)*32768).toInt().toShort())
+            }
+            if(channels>2) pcm.position(pcm.position()+(channels-2)*2)
+            peakL=max(peakL,abs(l).toFloat());peakR=max(peakR,abs(r).toFloat())
+            val mono=(l+r)*.5
+            ring[ringPos]=mono;ringPos=(ringPos+1)%ring.size;ringCount=min(ringCount+1,ring.size)
+            energy+=mono*mono;frame++
+            if(frame>=block) {
+                val rms=sqrt(energy/frame)
+                envelope[cursor]=max(0.0,rms-previous)
+                previous=rms;cursor=(cursor+1)%envelope.size;count=min(count+1,envelope.size)
+                frame=0;energy=0.0
+                if(++nextEstimate>=200 && count>=800) { nextEstimate=0;bpm=estimate() }
+            }
+        }
+        val now=System.nanoTime()
+        if(now-lastReport>=80_000_000L) {
+            lastReport=now
+            val bands=listOf(63,125,250,500,1000,2000,4000,8000,12000).map { hz ->
+                if(hz>=rate/2 || ringCount<ring.size) 0f else {
+                    val c=2*cos(2*PI*hz/rate)
+                    var a=0.0;var b=0.0
+                    for(i in ring.indices) {
+                        val x=ring[(ringPos+i)%ring.size]*(.5-.5*cos(2*PI*i/(ring.size-1)))
+                        val n=x+c*a-b;b=a;a=n
+                    }
+                    val amp=sqrt(max(0.0,a*a+b*b-c*a*b))/ring.size
+                    ((20*log10(max(1e-6,amp))+72)/72).coerceIn(0.0,1.0).toFloat()
+                }
+            }
+            LunavelAudioLevels.publish(peakL,peakR,bands,bpm)
+            peakL=0f;peakR=0f
+        }
+    }
+    private fun estimate():Int? {
+        val n=count
+        val onset=DoubleArray(n){envelope[(cursor-n+it+envelope.size)%envelope.size]}
+        if(onset.sum()<.1)return null
+        val mean=onset.average()
+        var best=0.0;var lagBest=0
+        for(lag in 30..86) {
+            var xy=0.0;var xx=0.0;var yy=0.0
+            for(i in lag until n) {val a=onset[i]-mean;val b=onset[i-lag]-mean;xy+=a*b;xx+=a*a;yy+=b*b}
+            val score=xy/sqrt(max(1e-12,xx*yy))
+            if(score>best){best=score;lagBest=lag}
+        }
+        return if(best>.20&&lagBest>0) (6000.0/lagBest).roundToInt() else null
+    }
+}
