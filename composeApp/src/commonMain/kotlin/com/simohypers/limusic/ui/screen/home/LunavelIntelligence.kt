@@ -14,6 +14,7 @@ import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.repository.SearchRepository
 import com.simohypers.limusic.domain.repository.LocalPlaylistRepository
 import com.simohypers.limusic.domain.utils.LocalResource
+import com.simohypers.limusic.domain.utils.toTrack
 import com.simohypers.limusic.domain.utils.toSongEntity
 import com.simohypers.limusic.ui.navigation.destination.list.LocalPlaylistDestination
 import com.simohypers.limusic.ui.theme.LocalLunavelSkin
@@ -105,7 +106,7 @@ private fun LunavelSmartPlaylistDialog(navController:NavController,onClose:()->U
                     for(hit in hits) {
                         val length=hit.durationSeconds ?: 0
                         if(length<=0||seconds+length>minutes.toInt()*60) continue
-                        chosen.add(hit.toSongEntity())
+                        chosen.add(hit.toTrack().toSongEntity())
                         seconds+=length
                     }
                     if(chosen.isEmpty()) message="No se encontraron canciones con duración conocida. Probá otra búsqueda."
