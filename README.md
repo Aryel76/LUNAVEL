@@ -5,9 +5,9 @@ Adaptación Android por **ARIELMOON**.
 
 ## Descargar LUNAVEL
 
-La edición de prueba que ya compiló está en [GitHub Actions — LUNAVEL Android](https://github.com/Aryel76/limusic-android/actions/runs/48554406653). Descarga el archivo de Artifacts y extrae LUNAVEL-preview.apk. Los artefactos de GitHub tienen vencimiento.
+La edición de prueba que ya compiló está en [GitHub Actions — LUNAVEL Android](https://github.com/Aryel76/LUNAVEL/actions/runs/48554406653). Descarga el archivo de Artifacts y extrae LUNAVEL-preview.apk. Los artefactos de GitHub tienen vencimiento.
 
-**LUNAVEL 2.0:** desarrollo en la rama [lunavel-2.0](https://github.com/Aryel76/limusic-android/tree/lunavel-2.0). No sustituye todavía la edición probada.
+**LUNAVEL 2.0:** desarrollo en la rama [lunavel-2.0](https://github.com/Aryel76/LUNAVEL/tree/lunavel-2.0). No sustituye todavía la edición probada.
 
 ## Características
 
