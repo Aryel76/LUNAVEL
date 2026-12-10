@@ -15,16 +15,26 @@ def polygon(x,y,points):
     return hit
 
 def pixel(x,y,background):
-    # Luna, tres barras de audio y estrella: mismos colores del vector Android.
-    col = background
-    if (x-55)**2+(y-53)**2 < 32**2 and (x-69)**2+(y-44)**2 > 31**2:
-        col=(182,164,243,255)
-    for cx,h in [(58,19),(68,36),(78,19)]:
-        dy=max(abs(y-54)-(h/2-3),0)
-        if (x-cx)**2+dy**2<=9:
-            col=(138,213,209,255)
-    if polygon(x,y,[(83,27),(85,33),(91,35),(85,37),(83,43),(81,37),(75,35),(81,33)]):
-        col=(241,188,157,255)
+    # Cassy: compact smiling cassette with cyan and purple headphones.
+    col=background
+    def rr(a,b,c,d,r):
+        xx=max(a+r-x,0,x-(c-r)); yy=max(b+r-y,0,y-(d-r))
+        return a<=x<=c and b<=y<=d and xx*xx+yy*yy<=r*r
+    if 27**2<(x-54)**2+(y-49)**2<32**2 and y<48: col=(126,85,245,255)
+    if rr(24,43,84,78,7): col=(68,34,112,255)
+    if rr(27,45,81,74,5): col=(246,196,153,255)
+    if 49<y<54 and 28<x<80: col=(240,113,80,255)
+    if 54<y<58 and 28<x<80: col=(255,174,80,255)
+    if rr(34,53,74,68,7): col=(38,21,57,255)
+    for cx in (43,65):
+        if (x-cx)**2+(y-60)**2<6**2: col=(90,193,247,255)
+        if (x-cx)**2+(y-60)**2<4.5**2: col=(17,24,48,255)
+        if (x-cx+1.4)**2+(y-58.5)**2<1.7**2: col=(255,255,255,255)
+    if 50<x<58 and abs(y-(70-0.13*(x-54)**2))<.9: col=(77,38,66,255)
+    for a,c in ((19,30),(78,89)):
+        if rr(a,47,c,66,5): col=(49,33,85,255)
+        if rr(a+1,49,c-1,64,4): col=(56,221,246,255)
+        if rr(a+3,51,c-3,62,3): col=(116,70,220,255)
     return col
 
 def raster(path, transparent=False, round_icon=False):
@@ -63,3 +73,12 @@ for p in root.rglob("strings.xml"):
         return m.group(0).replace(m.group(2),value,1) if m.group(2) else m.group(0)
     new=re.sub(r'<string\s+name="([^"]+)"[^>]*>(.*?)</string>',change,raw,flags=re.S)
     if new!=raw:p.write_text(new,encoding="utf-8")
+
+# Cassy vector artwork for launcher, splash, widgets and theme-adaptive monochrome.
+cassy_vector = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"108dp\" android:height=\"108dp\" android:viewportWidth=\"108\" android:viewportHeight=\"108\">\n    <path android:strokeColor=\"#B065FF\" android:strokeWidth=\"5\" android:fillColor=\"#00000000\" android:pathData=\"M24,52 C24,9 84,9 84,52\"/>\n    <path android:fillColor=\"#492A76\" android:pathData=\"M31,42 L77,42 Q84,42 84,49 L84,71 Q84,79 77,79 L31,79 Q24,79 24,71 L24,49 Q24,42 31,42Z\"/>\n    <path android:fillColor=\"#F6C499\" android:pathData=\"M33,45 L75,45 Q81,45 81,51 L81,68 Q81,74 75,74 L33,74 Q27,74 27,68 L27,51 Q27,45 33,45Z\"/>\n    <path android:fillColor=\"#F07150\" android:pathData=\"M28,49 L80,49 L80,54 L28,54Z\"/>\n    <path android:fillColor=\"#FFAE50\" android:pathData=\"M28,54 L80,54 L80,58 L28,58Z\"/>\n    <path android:fillColor=\"#261539\" android:pathData=\"M41,53 L67,53 Q74,53 74,60 Q74,68 67,68 L41,68 Q34,68 34,60 Q34,53 41,53Z\"/>\n    <path android:fillColor=\"#5AC1F7\" android:pathData=\"M43,54 A6,6 0,1 1,43 66 A6,6 0,1 1,43 54Z M65,54 A6,6 0,1 1,65 66 A6,6 0,1 1,65 54Z\"/>\n    <path android:fillColor=\"#111830\" android:pathData=\"M43,55.5 A4.5,4.5 0,1 1,43 64.5 A4.5,4.5 0,1 1,43 55.5Z M65,55.5 A4.5,4.5 0,1 1,65 64.5 A4.5,4.5 0,1 1,65 55.5Z\"/>\n    <path android:fillColor=\"#FFFFFF\" android:pathData=\"M41,57 A1.5,1.5 0,1 1,41 60 A1.5,1.5 0,1 1,41 57Z M63,57 A1.5,1.5 0,1 1,63 60 A1.5,1.5 0,1 1,63 57Z\"/>\n    <path android:strokeColor=\"#4D2642\" android:strokeWidth=\"1.7\" android:strokeLineCap=\"round\" android:fillColor=\"#00000000\" android:pathData=\"M50,69 Q54,73 58,69\"/>\n    <path android:fillColor=\"#38DDF6\" android:pathData=\"M24,47 Q19,47 19,52 L19,61 Q19,66 24,66 Q30,66 30,61 L30,52 Q30,47 24,47Z M84,47 Q78,47 78,52 L78,61 Q78,66 84,66 Q89,66 89,61 L89,52 Q89,47 84,47Z\"/>\n    <path android:fillColor=\"#7446DC\" android:pathData=\"M24,51 Q22,51 22,54 L22,59 Q22,62 24,62 Q27,62 27,59 L27,54 Q27,51 24,51Z M84,51 Q81,51 81,54 L81,59 Q81,62 84,62 Q86,62 86,59 L86,54 Q86,51 84,51Z\"/>\n</vector>\n"
+cassy_mono = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"108dp\" android:height=\"108dp\" android:viewportWidth=\"108\" android:viewportHeight=\"108\">\n    <path android:strokeColor=\"#FFFFFF\" android:strokeWidth=\"5\" android:fillColor=\"#00000000\" android:pathData=\"M24,52 C24,9 84,9 84,52\"/>\n    <path android:fillColor=\"#FFFFFF\" android:fillType=\"evenOdd\" android:pathData=\"M31,42 L77,42 Q84,42 84,49 L84,71 Q84,79 77,79 L31,79 Q24,79 24,71 L24,49 Q24,42 31,42Z M43,53 A7,7 0,1 1,43 67 A7,7 0,1 1,43 53Z M65,53 A7,7 0,1 1,65 67 A7,7 0,1 1,65 53Z\"/>\n    <path android:fillColor=\"#FFFFFF\" android:pathData=\"M24,47 Q19,47 19,52 L19,61 Q19,66 24,66 L28,66 L28,47Z M84,47 Q89,47 89,52 L89,61 Q89,66 84,66 L80,66 L80,47Z\"/>\n</vector>\n"
+for p in root.rglob("*.xml"):
+    if any(part in ("build",".git") for part in p.parts): continue
+    if ("composeResources" in p.parts or "res" in p.parts) and p.stem in {"mono","monochrome","ic_launcher_foreground"}:
+        if p.read_text(encoding="utf-8").lstrip().startswith("<vector"):
+            p.write_text(cassy_mono if p.stem=="monochrome" else cassy_vector,encoding="utf-8")
