@@ -1,15 +1,15 @@
-name: LUNAVEL 2.1 - APK Android
+name: LUNAVEL 3.0 - APK Android
 on:
   workflow_dispatch:
   push:
-    branches: [lunavel-2.1]
+    branches: [lunavel-3.0]
     paths:
       - '.github/workflows/lunavel-apk.yml'
       - 'androidApp/build.gradle.kts'
 permissions:
   contents: read
 concurrency:
-  group: lunavel-21-preview
+  group: lunavel-30-preview
   cancel-in-progress: false
 jobs:
   build:
@@ -67,18 +67,18 @@ jobs:
                   candidates.append(p)
           if not candidates:
               raise SystemExit("No universal APK with all three supported ABIs")
-          shutil.copy2(max(candidates, key=lambda p: p.stat().st_size), "out/LUNAVEL-2.1-universal.apk")
+          shutil.copy2(max(candidates, key=lambda p: p.stat().st_size), "out/LUNAVEL-3.0-universal.apk")
           PY
           TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          "$TOOLS/apksigner" verify --print-certs out/LUNAVEL-2.1-universal.apk
-          "$TOOLS/aapt" dump badging out/LUNAVEL-2.1-universal.apk > out/compatibilidad.txt
+          "$TOOLS/apksigner" verify --print-certs out/LUNAVEL-3.0-universal.apk
+          "$TOOLS/aapt" dump badging out/LUNAVEL-3.0-universal.apk > out/compatibilidad.txt
           cat out/compatibilidad.txt
           grep -q "sdkVersion:'26'" out/compatibilidad.txt
           cd out
-          sha256sum LUNAVEL-2.1-universal.apk > SHA256.txt
+          sha256sum LUNAVEL-3.0-universal.apk > SHA256.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: LUNAVEL-2.1-Universal
+          name: LUNAVEL-3.0-Universal
           path: out/
           if-no-files-found: error
           retention-days: 30
