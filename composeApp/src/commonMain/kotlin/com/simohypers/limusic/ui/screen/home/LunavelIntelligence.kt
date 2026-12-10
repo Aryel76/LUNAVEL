@@ -1,6 +1,12 @@
 package com.simohypers.limusic.ui.screen.home
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import org.jetbrains.compose.resources.painterResource
+import limusic.composeapp.generated.resources.Res
+import limusic.composeapp.generated.resources.mono
+import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
+import com.simohypers.limusic.domain.data.player.LunavelSoundSettings
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -28,12 +34,20 @@ import org.koin.compose.koinInject
 fun LunavelIntelligenceCard(navController: NavController) {
     var page by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(vertical=8.dp).lunavelPanel(LocalLunavelSkin.current).padding(12.dp)) {
-        Text("LUNAVEL · Music Intelligence",style=MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Image(painterResource(Res.drawable.mono),contentDescription="Cassy",modifier=Modifier.size(52.dp))
+            Column(Modifier.weight(1f)) {
+                Text("LUNAVEL · Ultimate",style=MaterialTheme.typography.titleMedium)
+                Text("Cassy · Tu universo musical",style=MaterialTheme.typography.bodySmall)
+            }
+        }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={page="mix"},modifier=Modifier.weight(1f)) { Text("DJ Automix") }
             OutlinedButton(onClick={page="smart"},modifier=Modifier.weight(1f)) { Text("Listas Smart") }
         }
+        OutlinedButton(onClick={page="radio"},modifier=Modifier.fillMaxWidth()){Text("Radio mundial · AM / FM online")}
     }
+    if(page=="radio") LunavelRadioDialog {page=""}
     if(page=="mix") LunavelMixDialog { page="" }
     if(page=="smart") LunavelSmartPlaylistDialog(navController) { page="" }
 }
@@ -48,9 +62,12 @@ fun LunavelMixDialog(onClose: () -> Unit) {
     val endless by store.endlessQueue.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
     val eq by store.equalizerEnabled.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
     var showEq by remember { mutableStateOf(false) }
+    val levels by LunavelAudioLevels.levels.collectAsStateWithLifecycle()
+    val sound by LunavelAudioLevels.settings.collectAsStateWithLifecycle()
+    fun saveSound(next:LunavelSoundSettings) { LunavelAudioLevels.configure(next);scope.launch { store.putString(LunavelSoundSettings.KEY,next.encode()) } }
     AlertDialog(onDismissRequest=onClose,title={Text("LUNAVEL · DJ Automix")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Transiciones y sonido continuo. No realiza beatmatching.")
+            Text("Transiciones y sonido continuo. BPM estimado del audio local: "+(levels.bpm?.toString() ?: "analizando…")+". Sin sincronización automática de beats.")
             Button(onClick={scope.launch { store.setCrossfadeDuration(8000);store.setCrossfadeEnabled(true);store.setNormalizeVolume(true);store.setEndlessQueue(true) }},modifier=Modifier.fillMaxWidth()) { Text("Activar modo Fiesta") }
             LunavelSwitch("Fundido entre canciones",crossfade==DataStoreManager.TRUE) { scope.launch { store.setCrossfadeEnabled(it) } }
             Text("Duración: ${duration/1000} segundos")
@@ -59,7 +76,17 @@ fun LunavelMixDialog(onClose: () -> Unit) {
             LunavelSwitch("Cola continua",endless==DataStoreManager.TRUE) { scope.launch{store.setEndlessQueue(it)} }
             LunavelSwitch("Ecualizador integrado",eq==DataStoreManager.TRUE) { scope.launch{store.setEqualizerType(DataStoreManager.EQUALIZER_TYPE_BUILT_IN);store.setEqualizerEnabled(it)} }
             OutlinedButton(onClick={showEq=!showEq}) { Text(if(showEq) "Ocultar ecualizador" else "Sound Studio") }
-            if(showEq) EqualizerSection()
+            if(showEq) {
+                Text("Balance estéreo")
+                Slider(value=sound.balance,onValueChange={saveSound(sound.copy(balance=it))},valueRange=-1f..1f)
+                Text("Graves: "+sound.bassDb.toInt()+" dB")
+                Slider(value=sound.bassDb,onValueChange={saveSound(sound.copy(bassDb=it))},valueRange=0f..6f,steps=5)
+                Text("Amplitud estéreo: "+(sound.width*100).toInt()+"%")
+                Slider(value=sound.width,onValueChange={saveSound(sound.copy(width=it))},valueRange=0f..1.5f)
+                Text("Efectos para PCM estéreo local. No se aplican al audio remoto.",style=MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick={saveSound(LunavelSoundSettings())}){Text("Restablecer sonido")}
+                EqualizerSection()
+            }
         }
     },confirmButton={TextButton(onClick=onClose){Text("Cerrar")}})
 }
