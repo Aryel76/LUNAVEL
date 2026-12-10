@@ -274,7 +274,8 @@ fun HomeSectionHeader(
                     style = typo().bodySmall,
                 )
             }
-            Text(
+            val skin = LocalLunavelSkin.current
+            if(skin.isLunavelFullSkin()) LunavelSectionLabel(data.title,skin) else Text(
                 text = data.title,
                 style = typo().headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
