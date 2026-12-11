@@ -35,7 +35,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.arielmoon.lunavel.ultimatepreview"
+        applicationId = "com.arielmoon.lunavel.evolutionpreview"
         minSdk = 26
         targetSdk = 36
         versionName =
