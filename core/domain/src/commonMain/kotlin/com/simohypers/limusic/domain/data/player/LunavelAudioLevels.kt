@@ -43,6 +43,9 @@ object LunavelMixState {
     fun show(value:LunavelDeckState){mutable.value=value}
     fun clear(){mutable.value=LunavelDeckState()}
     const val CURVE_KEY="lunavel_mix_curve_v5"
+    private val economyState=MutableStateFlow(false)
+    val economy=economyState.asStateFlow()
+    fun setEconomy(value:Boolean){economyState.value=value}
     const val ECONOMY_KEY="lunavel_economy_v5"
     fun profileKey(kind:String)="lunavel_studio_profile_"+kind
 }
