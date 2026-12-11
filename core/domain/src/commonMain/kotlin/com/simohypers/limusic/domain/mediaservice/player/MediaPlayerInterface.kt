@@ -240,6 +240,11 @@ interface MediaPlayerInterface {
      */
     fun refreshAudioOutputs() = Unit
 
+    /** Start a bounded manual mix with the next prepared local audio track. */
+    fun startLunavelManualMix(): Boolean = false
+    fun setLunavelManualMix(position: Float) = Unit
+    fun finishLunavelManualMix() = Unit
+
     // Listener management
     fun addListener(listener: MediaPlayerListener)
 
