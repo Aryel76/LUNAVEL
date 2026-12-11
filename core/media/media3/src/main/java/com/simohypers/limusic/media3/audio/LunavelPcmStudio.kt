@@ -18,6 +18,8 @@ internal class LunavelPcmStudio {
     private var previous=0.0
     private var bpm:Int?=null
     private var nextEstimate=0
+    private var analysisRate=0
+    private var analysisChannels=0
     private val ring=DoubleArray(1024)
     private var ringPos=0
     private var ringCount=0
@@ -27,9 +29,14 @@ internal class LunavelPcmStudio {
     fun clear() {
         lowL=0.0;lowR=0.0;cursor=0;count=0;frame=0;energy=0.0;previous=0.0;bpm=null;nextEstimate=0
         ringPos=0;ringCount=0;lastReport=0;peakL=0f;peakR=0f
+        analysisRate=0;analysisChannels=0
     }
     fun process(buffer:ByteBuffer,rate:Int,channels:Int) {
         if(rate<=0||channels<=0) return
+        if (rate != analysisRate || channels != analysisChannels) {
+            clear()
+            analysisRate=rate;analysisChannels=channels
+        }
         val economy=LunavelMixState.economy.value
         val settings=LunavelAudioLevels.settings.value
         val stereo=channels==2
@@ -56,7 +63,8 @@ internal class LunavelPcmStudio {
             peakL=max(peakL,abs(l).toFloat());peakR=max(peakR,abs(r).toFloat())
             val mono=(l+r)*.5
             ring[ringPos]=mono;ringPos=(ringPos+1)%ring.size;ringCount=min(ringCount+1,ring.size)
-            energy+=mono*mono;frame++
+            // Channel power avoids losing transients in out-of-phase stereo.
+            energy+=(l*l+r*r)*.5;frame++
             if(frame>=block) {
                 val rms=sqrt(energy/frame)
                 envelope[cursor]=max(0.0,rms-previous)
@@ -90,12 +98,12 @@ internal class LunavelPcmStudio {
         if(onset.sum()<.1)return null
         val mean=onset.average()
         var best=0.0;var lagBest=0
-        for(lag in 30..86) {
+        for(lag in 30..100) {
             var xy=0.0;var xx=0.0;var yy=0.0
             for(i in lag until n) {val a=onset[i]-mean;val b=onset[i-lag]-mean;xy+=a*b;xx+=a*a;yy+=b*b}
             val score=xy/sqrt(max(1e-12,xx*yy))
             if(score>best){best=score;lagBest=lag}
         }
-        return if(best>.20&&lagBest>0) (6000.0/lagBest).roundToInt() else null
+        return if(best>.20&&lagBest>0) (60.0*analysisRate/max(1,analysisRate/100)/lagBest).roundToInt() else null
     }
 }
