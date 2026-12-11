@@ -7,6 +7,9 @@ import limusic.composeapp.generated.resources.Res
 import limusic.composeapp.generated.resources.mono
 import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
 import com.simohypers.limusic.domain.data.player.LunavelSoundSettings
+import com.simohypers.limusic.domain.data.player.LunavelMixState
+import com.simohypers.limusic.domain.mediaservice.handler.MediaPlayerHandler
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -37,7 +40,7 @@ fun LunavelIntelligenceCard(navController: NavController) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Image(painterResource(Res.drawable.mono),contentDescription="Cassy",modifier=Modifier.size(52.dp))
             Column(Modifier.weight(1f)) {
-                Text("LUNAVEL · Ultimate",style=MaterialTheme.typography.titleMedium)
+                Text("LUNAVEL · Evolution",style=MaterialTheme.typography.titleMedium)
                 Text("Cassy · Tu universo musical",style=MaterialTheme.typography.bodySmall)
             }
         }
@@ -56,6 +59,13 @@ fun LunavelIntelligenceCard(navController: NavController) {
 fun LunavelMixDialog(onClose: () -> Unit) {
     val store = koinInject<DataStoreManager>()
     val scope = rememberCoroutineScope()
+    val handler = koinInject<MediaPlayerHandler>()
+    val decks by LunavelMixState.decks.collectAsStateWithLifecycle()
+    val curve by store.getString(LunavelMixState.CURVE_KEY).collectAsStateWithLifecycle(initialValue=null)
+    val economy by store.getString(LunavelMixState.ECONOMY_KEY).collectAsStateWithLifecycle(initialValue=null)
+    val outputs by handler.player.audioOutputs.collectAsStateWithLifecycle()
+    val output=outputs.firstOrNull{it.isActive}
+    var feedback by remember {mutableStateOf("")}
     val crossfade by store.crossfadeEnabled.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
     val duration by store.crossfadeDuration.collectAsStateWithLifecycle(initialValue=5000)
     val normalize by store.normalizeVolume.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
@@ -67,7 +77,18 @@ fun LunavelMixDialog(onClose: () -> Unit) {
     fun saveSound(next:LunavelSoundSettings) { LunavelAudioLevels.configure(next);scope.launch { store.putString(LunavelSoundSettings.KEY,next.encode()) } }
     AlertDialog(onDismissRequest=onClose,title={Text("LUNAVEL · DJ Automix")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Transiciones y sonido continuo. BPM estimado del audio local: "+(levels.bpm?.toString() ?: "analizando…")+". Sin sincronización automática de beats.")
+            Text("BPM estimado del audio local: "+(levels.bpm?.toString() ?: "analizando…"))
+            Text("Bandeja A · "+(decks.outgoing.ifBlank{"Sin mezcla activa"}))
+            Text("Bandeja B · "+(decks.incoming.ifBlank{"Siguiente canción preparada por el motor"}))
+            Slider(value=decks.progress,onValueChange={handler.player.setLunavelManualMix(it)},enabled=decks.active&&decks.manual)
+            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                OutlinedButton(onClick={feedback=if(handler.player.startLunavelManualMix())"Mezcla iniciada" else "Esperá a que la siguiente pista esté preparada."},enabled=!decks.active,modifier=Modifier.weight(1f)){Text("Mezclar")}
+                OutlinedButton(onClick={handler.player.finishLunavelManualMix()},enabled=decks.active&&decks.manual,modifier=Modifier.weight(1f)){Text("Finalizar")}
+            }
+            Text("Mezcla manual acotada a 15 s, sin beatmatching.",style=MaterialTheme.typography.bodySmall)
+            if(feedback.isNotBlank()) Text(feedback)
+            LunavelSwitch("Curva de potencia constante",curve=="equal_power"){scope.launch{store.putString(LunavelMixState.CURVE_KEY,if(it)"equal_power" else "linear")}}
+            LunavelSwitch("Ahorro de batería",economy=="true"){scope.launch{store.putString(LunavelMixState.ECONOMY_KEY,it.toString())}}
             Button(onClick={scope.launch { store.setCrossfadeDuration(8000);store.setCrossfadeEnabled(true);store.setNormalizeVolume(true);store.setEndlessQueue(true) }},modifier=Modifier.fillMaxWidth()) { Text("Activar modo Fiesta") }
             LunavelSwitch("Fundido entre canciones",crossfade==DataStoreManager.TRUE) { scope.launch { store.setCrossfadeEnabled(it) } }
             Text("Duración: ${duration/1000} segundos")
@@ -85,6 +106,14 @@ fun LunavelMixDialog(onClose: () -> Unit) {
                 Slider(value=sound.width,onValueChange={saveSound(sound.copy(width=it))},valueRange=0f..1.5f)
                 Text("Efectos para PCM estéreo local. No se aplican al audio remoto.",style=MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick={saveSound(LunavelSoundSettings())}){Text("Restablecer sonido")}
+                Text("Salida: "+(output?.name ?: "Predeterminada"),style=MaterialTheme.typography.bodySmall)
+                if(output!=null) {
+                    val key=LunavelMixState.profileKey(output.kind.name+"_"+output.name)
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        OutlinedButton(onClick={scope.launch{store.putString(key,sound.encode());feedback="Perfil guardado para "+output.name}},modifier=Modifier.weight(1f)){Text("Guardar perfil")}
+                        OutlinedButton(onClick={scope.launch{val raw=store.getString(key).first();if(raw==null)feedback="No hay perfil guardado" else {saveSound(LunavelSoundSettings.parse(raw));feedback="Perfil aplicado"}}},modifier=Modifier.weight(1f)){Text("Aplicar perfil")}
+                    }
+                }
                 EqualizerSection()
             }
         }
@@ -127,7 +156,8 @@ private fun LunavelSmartPlaylistDialog(navController:NavController,onClose:()->U
                 message=""
                 try {
                     val query=listOf(genre,decade,mood).map{it.trim()}.filter{it.isNotEmpty()}.joinToString(" ")
-                    val hits=search.getSearchDataSong(query).lastOrNull()?.data.orEmpty().distinctBy{it.videoId}
+                    val queries=listOf(query,genre.trim()+" "+decade.trim(),genre.trim()+" "+mood.trim()).map{it.trim()}.distinct()
+                    val hits=queries.flatMap{search.getSearchDataSong(it).lastOrNull()?.data.orEmpty()}.distinctBy{it.videoId}.distinctBy{(it.title.orEmpty().trim().lowercase()+"|"+it.artists.orEmpty().joinToString{a->a.name}.lowercase())}
                     val chosen=mutableListOf<com.simohypers.limusic.domain.data.entities.SongEntity>()
                     var seconds=0
                     for(hit in hits) {
