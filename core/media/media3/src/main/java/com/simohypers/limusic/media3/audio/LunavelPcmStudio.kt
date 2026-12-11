@@ -8,6 +8,8 @@ import kotlin.math.*
 
 /** PCM16 stereo DSP; spectrum via windowed Goertzel bands, tempo from onset envelope autocorrelation. */
 internal class LunavelPcmStudio {
+    private val window=DoubleArray(1024){ i -> .5-.5*cos(2*PI*i/1023) }
+    private var limiterGain=1.0
     private var lowL=0.0
     private var lowR=0.0
     private val envelope=DoubleArray(1200)
@@ -27,7 +29,7 @@ internal class LunavelPcmStudio {
     private var peakL=0f
     private var peakR=0f
     fun clear() {
-        lowL=0.0;lowR=0.0;cursor=0;count=0;frame=0;energy=0.0;previous=0.0;bpm=null;nextEstimate=0
+        limiterGain=1.0;lowL=0.0;lowR=0.0;cursor=0;count=0;frame=0;energy=0.0;previous=0.0;bpm=null;nextEstimate=0
         ringPos=0;ringCount=0;lastReport=0;peakL=0f;peakR=0f
         analysisRate=0;analysisChannels=0
     }
@@ -44,6 +46,7 @@ internal class LunavelPcmStudio {
         val alpha=1-exp(-2*PI*140/rate)
         val boost=10.0.pow(settings.bassDb/20.0)-1
         val headroom=1/(1+boost+.5*max(0.0,settings.width.toDouble()-1))
+        val release=1-exp(-1.0/(rate*.08))
         val pcm=buffer.duplicate().order(ByteOrder.nativeOrder())
         val block=max(1,rate/100)
         while(pcm.remaining()>=channels*2) {
@@ -56,6 +59,10 @@ internal class LunavelPcmStudio {
                 val mid=(l+r)/2;val side=(l-r)/2*settings.width
                 l=(mid+side)*headroom*(1-max(0f,settings.balance))
                 r=(mid-side)*headroom*(1+min(0f,settings.balance))
+                val peak=max(abs(l),abs(r))
+                val target=if(peak>.98) .98/peak else 1.0
+                limiterGain=if(target<limiterGain) target else min(target,limiterGain+release*(1-limiterGain))
+                l*=limiterGain;r*=limiterGain
                 pcm.putShort(pos,(l.coerceIn(-1.0,.999969)*32768).toInt().toShort())
                 pcm.putShort(pos+2,(r.coerceIn(-1.0,.999969)*32768).toInt().toShort())
             }
@@ -81,7 +88,7 @@ internal class LunavelPcmStudio {
                     val c=2*cos(2*PI*hz/rate)
                     var a=0.0;var b=0.0
                     for(i in ring.indices) {
-                        val x=ring[(ringPos+i)%ring.size]*(.5-.5*cos(2*PI*i/(ring.size-1)))
+                        val x=ring[(ringPos+i)%ring.size]*window[i]
                         val n=x+c*a-b;b=a;a=n
                     }
                     val amp=sqrt(max(0.0,a*a+b*b-c*a*b))/ring.size
