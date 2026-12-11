@@ -34,3 +34,15 @@ object LunavelAudioLevels {
     }
     fun clear() { mutable.value = LunavelStereoLevel() }
 }
+
+data class LunavelDeckState(val outgoing:String="",val incoming:String="",val progress:Float=0f,val active:Boolean=false,val manual:Boolean=false)
+
+object LunavelMixState {
+    private val mutable=MutableStateFlow(LunavelDeckState())
+    val decks=mutable.asStateFlow()
+    fun show(value:LunavelDeckState){mutable.value=value}
+    fun clear(){mutable.value=LunavelDeckState()}
+    const val CURVE_KEY="lunavel_mix_curve_v5"
+    const val ECONOMY_KEY="lunavel_economy_v5"
+    fun profileKey(kind:String)="lunavel_studio_profile_"+kind
+}
