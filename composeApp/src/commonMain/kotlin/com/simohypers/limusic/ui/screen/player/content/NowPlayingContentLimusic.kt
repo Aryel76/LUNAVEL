@@ -235,7 +235,7 @@ internal fun ClassicLyricsPage(
 }
 
 /** What the middle of the Classic page shows. The controls under it are the same for all three. */
-private enum class ClassicView { PLAYER, QUEUE, LYRICS, PARTY }
+private enum class ClassicView { PLAYER, QUEUE, LYRICS, PARTY, CAR }
 
 /** The Classic page; with [lyricsPageClose] it is [ClassicLyricsPage], held on Lyrics. */
 @Composable
@@ -316,12 +316,13 @@ private fun ClassicLayout(
                     ClassicView.PLAYER -> PlayerView(state, actions, onSwipeUp = { view = ClassicView.QUEUE })
                     ClassicView.QUEUE -> QueueView(state, actions)
                     ClassicView.PARTY -> LunavelPartyView(state,actions,onClose={view=ClassicView.PLAYER})
+                    ClassicView.CAR -> LunavelCarView(state,actions,onClose={view=ClassicView.PLAYER})
                     ClassicView.LYRICS -> LyricsView(sharedViewModel, state, actions, onClose = lyricsPageClose ?: actions.onDismiss)
                 }
             }
             // On the lyrics page only the header above closes it (M3 Expressive's fullscreen lyrics).
             // Before the padding, so the side gutters hold too.
-            Column(Modifier.then(if (lyricsPageClose != null) Modifier.keepDragsFromSheet() else Modifier).padding(horizontal = 24.dp)) {
+            if(view!=ClassicView.PARTY && view!=ClassicView.CAR) Column(Modifier.then(if (lyricsPageClose != null) Modifier.keepDragsFromSheet() else Modifier).padding(horizontal = 24.dp)) {
                 val skin = LocalLunavelSkin.current
                 if (skin.isHardwareSkin() || skin == ThemePreset.EDITORIAL_MINIMAL) {
                     Slider(value=state.sliderValue.coerceIn(0f,100f),onValueChange=actions.onSliderChange,onValueChangeFinished=actions.onSliderChangeFinished,valueRange=0f..100f,enabled=!state.timelineState.isLive,modifier=Modifier.fillMaxWidth().lunavelPanel(skin))
@@ -371,6 +372,7 @@ private fun ClassicLayout(
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick={view=ClassicView.PARTY},modifier=Modifier.weight(1f)) { Text("Party") }
                             TextButton(onClick={mixOpen=true},modifier=Modifier.weight(1f)) { Text("Studio") }
+                            TextButton(onClick={view=ClassicView.CAR},modifier=Modifier.weight(1f)) { Text("Auto") }
                         }
                         if(mixOpen) LunavelMixDialog {mixOpen=false}
                     }
@@ -1185,6 +1187,26 @@ private fun LunavelPartyView(state:NowPlayingContentState,actions:NowPlayingCont
             if(mode==0) AsyncImage(model=state.screenData.thumbnailURL,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxWidth(.38f).aspectRatio(1f).clip(CircleShape))
         }
         Text(state.screenData.nowPlayingTitle,color=Color.White,fontSize=20.sp,maxLines=1)
+        ClassicTransportRow(state,actions)
         Text(if(playing&&level.available) "PCM · "+(level.bpm?.let{"$it BPM estimados"} ?: "analizando ritmo") else "Sin medición PCM disponible",color=Color.LightGray,fontSize=12.sp)
+    }
+}
+
+/** Large controls for a mounted phone. Configure only while parked. */
+@Composable
+private fun LunavelCarView(state:NowPlayingContentState,actions:NowPlayingContentActions,onClose:()->Unit) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF10121E)).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            TextButton(onClick=onClose){Text("Volver")}
+            Text("LUNAVEL · Auto",color=Color.White,modifier=Modifier.weight(1f),fontSize=22.sp)
+            OutputButton(state)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+            AsyncImage(model=state.screenData.thumbnailURL,contentDescription=null,contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)))
+        }
+        Text(state.screenData.nowPlayingTitle,color=Color.White,fontSize=24.sp,maxLines=2)
+        Text(state.screenData.artistName,color=Color.LightGray,fontSize=18.sp,maxLines=1)
+        ClassicTransportRow(state,actions)
+        Text("Configurá el reproductor con el vehículo detenido.",color=Color.LightGray,fontSize=12.sp)
     }
 }
