@@ -43,6 +43,8 @@ import com.simohypers.limusic.domain.data.player.PlayerConstants
 import com.simohypers.limusic.domain.data.player.PlayerError
 import com.simohypers.limusic.domain.extension.isVideo
 import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
+import com.simohypers.limusic.domain.data.player.LunavelMixState
+import com.simohypers.limusic.domain.data.player.LunavelDeckState
 import com.simohypers.limusic.domain.data.player.LunavelSoundSettings
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.mediaservice.player.MediaPlayerInterface
@@ -200,6 +202,9 @@ internal class CrossfadeExoPlayerAdapter(
     init {
         coroutineScope.launch {
             dataStoreManager.getString(LunavelSoundSettings.KEY).collect { LunavelAudioLevels.configure(LunavelSoundSettings.parse(it)) }
+        }
+        coroutineScope.launch {
+            dataStoreManager.getString(LunavelMixState.CURVE_KEY).collect { equalPowerMix=it=="equal_power" }
         }
         coroutineScope.launch {
             dataStoreManager.crossfadeEnabled.collect { enabled ->
@@ -535,6 +540,9 @@ internal class CrossfadeExoPlayerAdapter(
 
     @Volatile
     private var crossfadeDurationMs = 5000
+    private var lunavelManual = false
+    private var manualProgress = 0f
+    private var equalPowerMix = false
 
     // Whether video content plays as video (watch-video setting) — the same condition
     // MergingMediaSourceFactory uses to build a merged audio+video source.
@@ -2542,11 +2550,37 @@ internal class CrossfadeExoPlayerAdapter(
      * becomes the one being heard: the queue, the UI, the notification and the scrobbler change over
      * with the audio rather than seconds late.
      */
+    override fun startLunavelManualMix(): Boolean {
+        val player=currentPlayer ?: return false
+        if (!player.isPlaying || isCrossfading || isCastActive || crossfadeSuppressed || !hasNextMediaItem()) return false
+        if (isCurrentTrackVideo() || isNextTrackVideo() || isCurrentTrackLive() || isNextTrackLive()) return false
+        if (internalRepeatMode == PlayerConstants.REPEAT_MODE_ONE) return false
+        val remaining=(player.duration-player.currentPosition)
+        if(remaining<2500) return false
+        val next=getNextMediaItemIndex()
+        if(next==localCurrentMediaItemIndex)return false
+        val id=playlist.getOrNull(next)?.mediaId ?: return false
+        val incoming=precachedPlayers[id]?.player?.takeIf { it.playerError==null && it.playbackState==Player.STATE_READY } ?: return false
+        precachedPlayers.remove(id)
+        startCrossfade(next,incoming,minOf(remaining,15000L),true)
+        return true
+    }
+    override fun setLunavelManualMix(position:Float) {
+        if(lunavelManual && isCrossfading) manualProgress=position.coerceIn(0f,1f)
+    }
+    override fun finishLunavelManualMix() {
+        if(lunavelManual && isCrossfading) { crossfadeJob?.cancel();finishFade() }
+    }
     private fun startCrossfade(
         nextIndex: Int,
         incoming: ExoPlayer,
         fadeMs: Long,
+        manual: Boolean = false,
     ) {
+        val outgoingTitle=playlist.getOrNull(localCurrentMediaItemIndex)?.metadata?.title.orEmpty()
+        val incomingTitle=playlist.getOrNull(nextIndex)?.metadata?.title.orEmpty()
+        lunavelManual=manual
+        manualProgress=0f
         val outgoing = currentPlayer ?: return
         Logger.i(PLAYBACK, "crossfade into ${playlist.getOrNull(nextIndex)?.mediaId} over ${fadeMs / 100 / 10.0} s")
         // Listener and MediaSession move before play(), as in loadAndPlayTrackInternal, so neither
@@ -2563,6 +2597,7 @@ internal class CrossfadeExoPlayerAdapter(
         incoming.play()
         forwardingPlayer.suppressPlaybackEnded = false
         setCrossfading(true)
+        LunavelMixState.show(LunavelDeckState(outgoingTitle,incomingTitle,0f,true,manual))
         localCurrentMediaItemIndex = nextIndex
         unpinCurrent()
         listeners.forEach {
@@ -2583,9 +2618,15 @@ internal class CrossfadeExoPlayerAdapter(
                     // Linear, not desktop's equal power (cos/sin): that held the old song within 3 dB
                     // of full for the first half, so a long fade sounded like both songs at once.
                     // Linear lets it audibly fade from the start, for a ~3 dB dip mid-way.
-                    val t = step.toFloat() / steps
-                    outgoing.volume = internalVolume * (1f - t)
-                    incoming.volume = internalVolume * t
+                    val elapsed=step.toFloat()/steps
+                    // A manual mix cannot leave the outgoing deck running after its audio ends.
+                    val t=if(manual) maxOf(manualProgress,((elapsed-.78f)/.22f).coerceIn(0f,1f)) else elapsed
+                    val a=if(equalPowerMix) kotlin.math.cos(t*kotlin.math.PI/2).toFloat() else 1f-t
+                    val b=if(equalPowerMix) kotlin.math.sin(t*kotlin.math.PI/2).toFloat() else t
+                    outgoing.volume = internalVolume*a
+                    incoming.volume = internalVolume*b
+                    LunavelMixState.show(LunavelDeckState(outgoingTitle,incomingTitle,t,true,manual))
+                    if(t>=1f) break
                 }
                 finishFade()
             }
@@ -2601,6 +2642,8 @@ internal class CrossfadeExoPlayerAdapter(
         fadingOutPlayer = null
         currentPlayer?.volume = internalVolume
         setCrossfading(false)
+        lunavelManual=false
+        LunavelMixState.clear()
     }
 
     /**
