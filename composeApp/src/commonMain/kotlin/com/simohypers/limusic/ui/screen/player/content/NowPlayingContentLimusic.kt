@@ -44,6 +44,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
+import com.simohypers.limusic.domain.data.player.LunavelMixState
 import com.simohypers.limusic.ui.theme.lunavelPanel
 import com.simohypers.limusic.ui.theme.isHardwareSkin
 import com.simohypers.limusic.ui.theme.isLunavelFullSkin
@@ -1025,8 +1026,9 @@ private fun LunavelSkinArtwork(state: NowPlayingContentState, actions: NowPlayin
     val fg = MaterialTheme.colorScheme.onSurface
     val cover = state.screenData.thumbnailURL
     val rotation = remember { Animatable(0f) }
-    LaunchedEffect(state.controllerState.isPlaying,skin) {
-        if(state.controllerState.isPlaying && skin.isHardwareSkin()) {
+    val economy by LunavelMixState.economy.collectAsStateWithLifecycle()
+    LaunchedEffect(state.controllerState.isPlaying,skin,economy) {
+        if(state.controllerState.isPlaying && skin.isHardwareSkin() && !economy) {
             while(true) {
                 rotation.animateTo(rotation.value+360f,tween(1800,easing=LinearEasing))
                 rotation.snapTo(rotation.value%360f)
