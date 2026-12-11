@@ -1,6 +1,8 @@
 package com.simohypers.limusic.ui.screen.home
 
 import android.content.Context
+import android.content.Intent
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -53,13 +55,12 @@ private suspend fun stations(country:String,query:String,tag:String):List<Statio
     throw error ?: IllegalStateException("Radio no disponible")
 }
 
-/** Radio has its own foreground-only player. Closing the panel releases it and audio focus. */
+/** Radio keeps playing in a dedicated Android foreground service. */
 @Composable
 actual fun LunavelRadioDialog(onClose:()->Unit) {
     val context=LocalContext.current
     val handler=koinInject<MediaPlayerHandler>()
     val prefs=remember{context.getSharedPreferences("lunavel_radio",Context.MODE_PRIVATE)}
-    val manager=remember{context.getSystemService(Context.AUDIO_SERVICE) as AudioManager}
     val scope=rememberCoroutineScope()
     var country by remember{mutableStateOf("AR")}
     var query by remember{mutableStateOf("")}
@@ -68,34 +69,17 @@ actual fun LunavelRadioDialog(onClose:()->Unit) {
     var favorites by remember{mutableStateOf(runCatching{parseStations(prefs.getString("favorites","[]") ?: "[]")}.getOrDefault(emptyList()))}
     var onlyFav by remember{mutableStateOf(false)}
     var loading by remember{mutableStateOf(false)}
-    var status by remember{mutableStateOf("Elegí una emisora")}
-    var player by remember{mutableStateOf<MediaPlayer?>(null)}
-    var focus by remember{mutableStateOf<AudioFocusRequest?>(null)}
-    fun stop() {
-        player?.release();player=null
-        focus?.let{manager.abandonAudioFocusRequest(it)};focus=null
-    }
+    var directoryStatus by remember{mutableStateOf("Elegí una emisora")}
+    val status by LunavelRadioService.status.collectAsStateWithLifecycle()
+    fun stop() {context.stopService(Intent(context,LunavelRadioService::class.java))}
     fun play(s:Station) {
-        stop()
         try {
             handler.player.pause()
-            val attrs=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
-            val request=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs).setOnAudioFocusChangeListener{change->
-                if(change<=AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){player?.pause();status="Radio pausada por otra aplicación"}
-                else if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){stop();status="Radio detenida por otra aplicación"}
-            }.build()
-            if(manager.requestAudioFocus(request)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status="No hay foco de audio";return}
-            focus=request
-            val p=MediaPlayer();player=p
-            p.setAudioAttributes(attrs)
-            p.setOnPreparedListener{if(player===it){it.start();status="En vivo · "+s.name}}
-            p.setOnErrorListener{_,_,_->stop();status="No se pudo reproducir esta emisora";true}
-            status="Conectando · "+s.name
-            p.setDataSource(s.url);p.prepareAsync()
-        }catch(e:Exception){stop();status="Emisora no disponible"}
+            val intent=Intent(context,LunavelRadioService::class.java).putExtra("station_name",s.name).putExtra("station_url",s.url)
+            context.startForegroundService(intent)
+        } catch(e:Exception){directoryStatus="No se pudo iniciar la radio"}
     }
-    DisposableEffect(Unit){onDispose{stop()}}
-    fun load(){scope.launch{loading=true;try{results=stations(country.trim().uppercase(),query,tag);status=if(results.isEmpty())"Sin resultados HTTPS" else "${results.size} emisoras"}catch(e:CancellationException){throw e}catch(e:Exception){status="No se pudo consultar el directorio"}finally{loading=false}}}
+    fun load(){scope.launch{loading=true;try{results=stations(country.trim().uppercase(),query,tag);directoryStatus=if(results.isEmpty())"Sin resultados HTTPS" else "${results.size} emisoras"}catch(e:CancellationException){throw e}catch(e:Exception){directoryStatus="No se pudo consultar el directorio"}finally{loading=false}}}
     LaunchedEffect(Unit){load()}
     AlertDialog(onDismissRequest=onClose,title={Text("Cassy · Radio mundial")},text={
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -107,6 +91,7 @@ actual fun LunavelRadioDialog(onClose:()->Unit) {
                 OutlinedButton(onClick={onlyFav=!onlyFav}){Text(if(onlyFav)"Todas" else "Favoritas")}
             }
             if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(directoryStatus,style=MaterialTheme.typography.bodySmall)
             Text(status,style=MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.heightIn(max=240.dp)){
                 items(if(onlyFav)favorites else results,key={it.id}){s->
@@ -119,7 +104,7 @@ actual fun LunavelRadioDialog(onClose:()->Unit) {
                     }
                 }
             }
-            Text("Radio Browser · solo emisiones HTTPS. La radio se detiene al cerrar este panel.",style=MaterialTheme.typography.bodySmall)
+            Text("Radio Browser · solo emisiones HTTPS. La radio continúa al cerrar el panel; podés detenerla aquí o desde su notificación.",style=MaterialTheme.typography.bodySmall)
         }
-    },confirmButton={TextButton(onClick={stop();status="Radio detenida"}){Text("Detener")}},dismissButton={TextButton(onClick=onClose){Text("Cerrar")}})
+    },confirmButton={TextButton(onClick={stop()}){Text("Detener")}},dismissButton={TextButton(onClick=onClose){Text("Cerrar")}})
 }
