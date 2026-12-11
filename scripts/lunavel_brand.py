@@ -79,7 +79,7 @@ cassy_vector = "<vector xmlns:android=\"http://schemas.android.com/apk/res/andro
 cassy_mono = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"108dp\" android:height=\"108dp\" android:viewportWidth=\"108\" android:viewportHeight=\"108\">\n    <path android:strokeColor=\"#FFFFFF\" android:strokeWidth=\"5\" android:fillColor=\"#00000000\" android:pathData=\"M24,52 C24,9 84,9 84,52\"/>\n    <path android:fillColor=\"#FFFFFF\" android:fillType=\"evenOdd\" android:pathData=\"M31,42 L77,42 Q84,42 84,49 L84,71 Q84,79 77,79 L31,79 Q24,79 24,71 L24,49 Q24,42 31,42Z M43,53 A7,7 0,1 1,43 67 A7,7 0,1 1,43 53Z M65,53 A7,7 0,1 1,65 67 A7,7 0,1 1,65 53Z\"/>\n    <path android:fillColor=\"#FFFFFF\" android:pathData=\"M24,47 Q19,47 19,52 L19,61 Q19,66 24,66 L28,66 L28,47Z M84,47 Q89,47 89,52 L89,61 Q89,66 84,66 L80,66 L80,47Z\"/>\n</vector>\n"
 for p in root.rglob("*.xml"):
     if any(part in ("build",".git") for part in p.parts): continue
-    if ("composeResources" in p.parts or "res" in p.parts) and p.stem in {"mono","monochrome","ic_launcher_foreground"}:
+    if ("composeResources" in p.parts or "res" in p.parts) and p.stem in {"mono","monochrome","ic_launcher_foreground","lunavel_icon"}:
         if p.read_text(encoding="utf-8").lstrip().startswith("<vector"):
             p.write_text(cassy_mono if p.stem=="monochrome" else cassy_vector,encoding="utf-8")
 
