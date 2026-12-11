@@ -204,6 +204,9 @@ internal class CrossfadeExoPlayerAdapter(
             dataStoreManager.getString(LunavelSoundSettings.KEY).collect { LunavelAudioLevels.configure(LunavelSoundSettings.parse(it)) }
         }
         coroutineScope.launch {
+            dataStoreManager.getString(LunavelMixState.ECONOMY_KEY).collect{LunavelMixState.setEconomy(it=="true")}
+        }
+        coroutineScope.launch {
             dataStoreManager.getString(LunavelMixState.CURVE_KEY).collect { equalPowerMix=it=="equal_power" }
         }
         coroutineScope.launch {
