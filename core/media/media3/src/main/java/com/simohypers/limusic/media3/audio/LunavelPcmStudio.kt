@@ -1,6 +1,7 @@
 package com.simohypers.limusic.media3.audio
 
 import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
+import com.simohypers.limusic.domain.data.player.LunavelMixState
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
@@ -29,6 +30,7 @@ internal class LunavelPcmStudio {
     }
     fun process(buffer:ByteBuffer,rate:Int,channels:Int) {
         if(rate<=0||channels<=0) return
+        val economy=LunavelMixState.economy.value
         val settings=LunavelAudioLevels.settings.value
         val stereo=channels==2
         val effect=stereo && settings!=com.simohypers.limusic.domain.data.player.LunavelSoundSettings()
@@ -60,13 +62,13 @@ internal class LunavelPcmStudio {
                 envelope[cursor]=max(0.0,rms-previous)
                 previous=rms;cursor=(cursor+1)%envelope.size;count=min(count+1,envelope.size)
                 frame=0;energy=0.0
-                if(++nextEstimate>=200 && count>=800) { nextEstimate=0;bpm=estimate() }
+                if(++nextEstimate>=400 && count>=800) { nextEstimate=0;bpm=estimate() }
             }
         }
         val now=System.nanoTime()
-        if(now-lastReport>=80_000_000L) {
+        if(now-lastReport>=if(economy) 250_000_000L else 80_000_000L) {
             lastReport=now
-            val bands=listOf(63,125,250,500,1000,2000,4000,8000,12000).map { hz ->
+            val bands=if(economy) emptyList() else listOf(63,125,250,500,1000,2000,4000,8000,12000).map { hz ->
                 if(hz>=rate/2 || ringCount<ring.size) 0f else {
                     val c=2*cos(2*PI*hz/rate)
                     var a=0.0;var b=0.0
