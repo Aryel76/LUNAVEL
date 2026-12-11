@@ -5,6 +5,12 @@ import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.painterResource
 import limusic.composeapp.generated.resources.Res
 import limusic.composeapp.generated.resources.mono
+import limusic.composeapp.generated.resources.cassy_aurora
+import limusic.composeapp.generated.resources.cassy_retro
+import limusic.composeapp.generated.resources.cassy_vinyl
+import limusic.composeapp.generated.resources.cassy_neon
+import limusic.composeapp.generated.resources.cassy_editorial
+import com.simohypers.limusic.ui.theme.ThemePreset
 import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
 import com.simohypers.limusic.domain.data.player.LunavelSoundSettings
 import com.simohypers.limusic.domain.data.player.LunavelMixState
@@ -38,7 +44,15 @@ fun LunavelIntelligenceCard(navController: NavController) {
     var page by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(vertical=8.dp).lunavelPanel(LocalLunavelSkin.current).padding(12.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Image(painterResource(Res.drawable.mono),contentDescription="Cassy",modifier=Modifier.size(52.dp))
+            val cassy=when(LocalLunavelSkin.current){
+                ThemePreset.AURORA_GLASS -> Res.drawable.cassy_aurora
+                ThemePreset.RETRO_CASSETTE -> Res.drawable.cassy_retro
+                ThemePreset.VINYL_STUDIO -> Res.drawable.cassy_vinyl
+                ThemePreset.NEON_PULSE -> Res.drawable.cassy_neon
+                ThemePreset.EDITORIAL_MINIMAL -> Res.drawable.cassy_editorial
+                else -> Res.drawable.mono
+            }
+            Image(painterResource(cassy),contentDescription="Cassy",modifier=Modifier.size(52.dp))
             Column(Modifier.weight(1f)) {
                 Text("LUNAVEL · Evolution",style=MaterialTheme.typography.titleMedium)
                 Text("Cassy · Tu universo musical",style=MaterialTheme.typography.bodySmall)
