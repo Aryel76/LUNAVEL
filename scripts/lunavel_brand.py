@@ -82,3 +82,20 @@ for p in root.rglob("*.xml"):
     if ("composeResources" in p.parts or "res" in p.parts) and p.stem in {"mono","monochrome","ic_launcher_foreground"}:
         if p.read_text(encoding="utf-8").lstrip().startswith("<vector"):
             p.write_text(cassy_mono if p.stem=="monochrome" else cassy_vector,encoding="utf-8")
+
+# Cassy variants use the same recognizable cassette silhouette and unique skin accessories.
+skin_variants={
+    "aurora": ("#B6A4F3","#8AD5D1","#F1BC9D","#5AC1F7"),
+    "retro": ("#D4A06B","#BF7357","#F1D2A2","#BAE0D2"),
+    "vinyl": ("#C4C4C4","#E44B4B","#928B80","#F9D28C"),
+    "neon": ("#EE53F9","#38DDF6","#22244D","#C1F4FF"),
+    "editorial": ("#9C8074","#C5A48A","#EFE2CC","#766459"),
+}
+for name,(head,ear,body,eye) in skin_variants.items():
+    art=cassy_vector.replace("#B065FF",head).replace("#38DDF6",ear).replace("#F6C499",body).replace("#5AC1F7",eye)
+    if name=="vinyl":
+        art=art.replace("</vector>",'<path android:fillColor="#D4C4A5" android:pathData="M43,82 L65,82 L60,88 L48,88 Z"/></vector>')
+    if name=="neon":
+        art=art.replace("</vector>",'<path android:strokeColor="#38DDF6" android:strokeWidth="1.5" android:fillColor="#00000000" android:pathData="M35,85 L45,85 L49,81 L54,90 L59,83 L72,83"/></vector>')
+    target=root/"composeApp/src/commonMain/composeResources/drawable"/("cassy_"+name+".xml")
+    target.write_text(art,encoding="utf-8")
