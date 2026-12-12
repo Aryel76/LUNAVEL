@@ -10,6 +10,9 @@ import kotlin.math.*
 internal class LunavelPcmStudio {
     private val window=DoubleArray(1024){ i -> .5-.5*cos(2*PI*i/1023) }
     private var limiterGain=1.0
+    private var levelPower=0.0
+    private var normalGain=1.0
+    private var normalFrames=0
     private var lowL=0.0
     private var lowR=0.0
     private val envelope=DoubleArray(1200)
@@ -29,7 +32,7 @@ internal class LunavelPcmStudio {
     private var peakL=0f
     private var peakR=0f
     fun clear() {
-        limiterGain=1.0;lowL=0.0;lowR=0.0;cursor=0;count=0;frame=0;energy=0.0;previous=0.0;bpm=null;nextEstimate=0
+        limiterGain=1.0;levelPower=0.0;normalGain=1.0;normalFrames=0;lowL=0.0;lowR=0.0;cursor=0;count=0;frame=0;energy=0.0;previous=0.0;bpm=null;nextEstimate=0
         ringPos=0;ringCount=0;lastReport=0;peakL=0f;peakR=0f
         analysisRate=0;analysisChannels=0
     }
@@ -43,6 +46,10 @@ internal class LunavelPcmStudio {
         val settings=LunavelAudioLevels.settings.value
         val stereo=channels==2
         val effect=stereo && settings!=com.simohypers.limusic.domain.data.player.LunavelSoundSettings()
+        val normalize=settings.normalize && stereo
+        val levelAlpha=1-exp(-1.0/(rate*2.0))
+        val gainAlpha=1-exp(-1.0/(rate*1.5))
+        if(!normalize) { levelPower=0.0;normalGain=1.0;normalFrames=0 }
         val alpha=1-exp(-2*PI*140/rate)
         val boost=10.0.pow(settings.bassDb/20.0)-1
         val headroom=1/(1+boost+.5*max(0.0,settings.width.toDouble()-1))
@@ -53,6 +60,18 @@ internal class LunavelPcmStudio {
             val pos=pcm.position()
             var l=pcm.short.toDouble()/32768
             var r=if(channels>1) pcm.short.toDouble()/32768 else l
+            if(normalize) {
+                val power=(l*l+r*r)*.5
+                if(power>1e-6) {
+                    levelPower=if(normalFrames==0) power else levelPower+levelAlpha*(power-levelPower)
+                    normalFrames=min(rate*3,normalFrames+1)
+                    if(normalFrames>=rate/2) {
+                        val desired=(.125/sqrt(max(1e-8,levelPower))).coerceIn(.5,2.0)
+                        normalGain+=gainAlpha*(desired-normalGain)
+                    }
+                }
+                l*=normalGain;r*=normalGain
+            }
             if(effect) {
                 lowL+=alpha*(l-lowL); lowR+=alpha*(r-lowR)
                 l+=lowL*boost;r+=lowR*boost
