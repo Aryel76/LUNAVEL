@@ -114,6 +114,7 @@ fun LunavelMixDialog(onClose: () -> Unit) {
             if(showEq) {
                 Text("Balance estéreo")
                 Slider(value=sound.balance,onValueChange={saveSound(sound.copy(balance=it))},valueRange=-1f..1f)
+                OutlinedButton(onClick={saveSound(sound.copy(normalize=!sound.normalize))}) { Text(if(sound.normalize) "Volumen uniforme: activado" else "Volumen uniforme: desactivado") }
                 Text("Graves: "+sound.bassDb.toInt()+" dB")
                 Slider(value=sound.bassDb,onValueChange={saveSound(sound.copy(bassDb=it))},valueRange=0f..6f,steps=5)
                 Text("Amplitud estéreo: "+(sound.width*100).toInt()+"%")
