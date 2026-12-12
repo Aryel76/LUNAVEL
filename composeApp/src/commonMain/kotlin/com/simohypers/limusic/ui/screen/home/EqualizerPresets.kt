@@ -38,6 +38,9 @@ data class EqualizerPreset(
  */
 val EQUALIZER_PRESETS: List<EqualizerPreset> =
     listOf(
+        preset("Auriculares equilibrados", 1f, 1f, 0f, -1f, 0f, 1f, 1f, 0f, -1f, -1f),
+        preset("Parlante Bluetooth", -3f, -1f, 2f, 1f, 0f, 1f, 2f, 1f, 0f, -1f),
+        preset("Equipo de música", 2f, 2f, 1f, 0f, -1f, 0f, 1f, 1f, 1f, 0f),
         preset("Flat", 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
         preset("Acoustic", 4f, 4f, 3f, 1f, 1.5f, 1.5f, 3f, 3.5f, 3f, 1.5f),
         preset("Bass booster", 6f, 5.5f, 4.5f, 2.5f, 0.5f, 0f, 0f, 0f, 0f, 0f),
