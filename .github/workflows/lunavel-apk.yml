@@ -1,15 +1,15 @@
-name: LUNAVEL 5.0.1 - APK Android
+name: LUNAVEL 6.0.0 - APK Android
 on:
   workflow_dispatch:
   push:
-    branches: [lunavel-5.0]
+    branches: [lunavel-6.0]
     paths:
       - '.github/workflows/lunavel-apk.yml'
       - 'androidApp/build.gradle.kts'
 permissions:
   contents: read
 concurrency:
-  group: lunavel-40-preview
+  group: lunavel-60-preview
   cancel-in-progress: false
 jobs:
   build:
@@ -67,14 +67,14 @@ jobs:
                   candidates.append(p)
           if not candidates:
               raise SystemExit("No universal APK with all three supported ABIs")
-          shutil.copy2(max(candidates, key=lambda p: p.stat().st_size), "out/LUNAVEL-5.0.1-universal.apk")
+          shutil.copy2(max(candidates, key=lambda p: p.stat().st_size), "out/LUNAVEL-6.0.0-rc.1-universal.apk")
           PY
           TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          "$TOOLS/apksigner" verify --print-certs out/LUNAVEL-5.0.1-universal.apk
-          "$TOOLS/aapt" dump badging out/LUNAVEL-5.0.1-universal.apk > out/compatibilidad.txt
+          "$TOOLS/apksigner" verify --print-certs out/LUNAVEL-6.0.0-rc.1-universal.apk
+          "$TOOLS/aapt" dump badging out/LUNAVEL-6.0.0-rc.1-universal.apk > out/compatibilidad.txt
           cat out/compatibilidad.txt
           grep -q "sdkVersion:'26'" out/compatibilidad.txt
-          grep -q "versionName='5.0.1-rc.1'" out/compatibilidad.txt
+          grep -q "versionName='6.0.0-rc.1'" out/compatibilidad.txt
           python3 - <<'PY'
           import zipfile, pathlib, xml.etree.ElementTree as ET
           ns="{http://schemas.android.com/apk/res/android}"
@@ -85,7 +85,7 @@ jobs:
               assert node.find("monochrome").attrib[ns+"drawable"]=="@drawable/monochrome", name
           vector=ET.parse(r/"drawable/lunavel_icon.xml").getroot()
           assert any(p.get(ns+"pathData","").startswith("M31,42") for p in vector)
-          with zipfile.ZipFile("out/LUNAVEL-5.0.1-universal.apk") as apk:
+          with zipfile.ZipFile("out/LUNAVEL-6.0.0-rc.1-universal.apk") as apk:
               candidates=[n for n in apk.namelist() if n.startswith("res/") and n.endswith(".xml")]
               # Android binary XML string pools use UTF-8 or UTF-16LE.
               marker="M31,42 L77,42 Q84,42 84,49"
@@ -94,14 +94,14 @@ jobs:
               print("Cassy vector verified in compiled APK:",matches)
               pathlib.Path("out/icono-verificado.txt").write_text("Cassy vector present in compiled APK: "+", ".join(matches)+"\n")
           PY
-          "$TOOLS/aapt2" dump resources out/LUNAVEL-5.0.1-universal.apk > /tmp/lunavel-resources.txt
+          "$TOOLS/aapt2" dump resources out/LUNAVEL-6.0.0-rc.1-universal.apk > /tmp/lunavel-resources.txt
           grep -q 'drawable/lunavel_icon' /tmp/lunavel-resources.txt
           grep -q 'mipmap/ic_launcher_round' /tmp/lunavel-resources.txt
           cd out
-          sha256sum LUNAVEL-5.0.1-universal.apk > SHA256.txt
+          sha256sum LUNAVEL-6.0.0-rc.1-universal.apk > SHA256.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: LUNAVEL-5.0.1-Universal
+          name: LUNAVEL-6.0.0-rc.1-Universal
           path: out/
           if-no-files-found: error
           retention-days: 30
