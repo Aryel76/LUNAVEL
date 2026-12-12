@@ -8,8 +8,8 @@ data class LunavelStereoLevel(
     val spectrum: List<Float> = emptyList(), val bpm: Int? = null,
 )
 
-data class LunavelSoundSettings(val balance: Float = 0f, val bassDb: Float = 0f, val width: Float = 1f) {
-    fun encode() = "$balance,$bassDb,$width"
+data class LunavelSoundSettings(val balance: Float = 0f, val bassDb: Float = 0f, val width: Float = 1f, val normalize: Boolean = false) {
+    fun encode() = "$balance,$bassDb,$width,${if (normalize) 1 else 0}"
     companion object {
         const val KEY = "lunavel_sound_studio_v4"
         fun parse(raw: String?): LunavelSoundSettings {
@@ -18,6 +18,7 @@ data class LunavelSoundSettings(val balance: Float = 0f, val bassDb: Float = 0f,
                 (p.getOrNull(0) ?: 0f).coerceIn(-1f,1f),
                 (p.getOrNull(1) ?: 0f).coerceIn(0f,6f),
                 (p.getOrNull(2) ?: 1f).coerceIn(0f,1.5f),
+                p.getOrNull(3) == 1f,
             )
         }
     }
