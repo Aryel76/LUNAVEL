@@ -35,7 +35,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.arielmoon.lunavel.evolutionpreview"
+        applicationId = "com.arielmoon.lunavel.amigo"
         minSdk = 26
         targetSdk = 36
         versionName =
@@ -91,6 +91,7 @@ android {
             )
         }
         debug {
+            isDebuggable = false
             isMinifyEnabled = false
             // Keep LUNAVEL separate from the original Limusic app.
             signingConfig = signingConfigs.findByName("limusic") ?: signingConfigs.getByName("debug")

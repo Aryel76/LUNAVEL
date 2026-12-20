@@ -93,8 +93,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private var amigoReady = false
+
     override fun onStart() {
         super.onStart()
+        if (!amigoReady) return
         AppVisible.state.value = true
         startMusicService()
         deviceLink.setForeground(true)
@@ -103,6 +106,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (!amigoReady) return
         AppVisible.state.value = false
         deviceLink.setForeground(false)
         if (shouldUnbind) {
@@ -112,6 +116,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (!amigoReady) return
         Logger.d("MainActivity", "onNewIntent: $intent")
         viewModel.setIntent(
             GenericIntent(
@@ -125,6 +130,12 @@ class MainActivity : AppCompatActivity() {
     @ExperimentalFoundationApi
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!AmigoActivity.authorized(this)) {
+            startActivity(Intent(this, AmigoActivity::class.java))
+            finish()
+            return
+        }
+        amigoReady = true
         loadKoinModules(
             module {
                 single<AppCompatActivity> { this@MainActivity }
@@ -261,6 +272,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (!amigoReady) {
+            super.onDestroy()
+            return
+        }
         val shouldStopMusicService = viewModel.shouldStopMusicService()
         Logger.d("MainActivity", "onDestroy: Should stop service $shouldStopMusicService")
 
@@ -277,6 +292,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRestart() {
         super.onRestart()
+        if (!amigoReady) return
         viewModel.activityRecreate()
     }
 
@@ -345,6 +361,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (!amigoReady) return
         viewModel.activityRecreate()
     }
 }
