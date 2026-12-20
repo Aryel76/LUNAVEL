@@ -1,0 +1,24 @@
+name: Activador nativo 2
+on:
+  push:
+    branches: [amigo-win-v2]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("plantilla.bin",[Text.Encoding]::ASCII.GetBytes("LUNAVEL-TEST-" + ("Z"*91)))
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /platform:anycpu /optimize /resource:plantilla.bin,firma /out:Lunavel.exe Activador.cs
+          if ($LASTEXITCODE) { exit 1 }
+          $p = Start-Process .\Lunavel.exe -ArgumentList prueba -PassThru -Wait
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Plantilla
+          path: Lunavel.exe
