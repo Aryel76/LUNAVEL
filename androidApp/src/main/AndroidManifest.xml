@@ -74,7 +74,7 @@
         android:theme="@style/Theme.Limusic"
         android:enableOnBackInvokedCallback="true"
         android:requestLegacyExternalStorage="true"
-        tools:replace="android:name"
+        tools:replace="android:name,android:allowBackup"
         tools:targetApi="tiramisu">
 
         <service android:name="com.simohypers.limusic.ui.screen.home.LunavelRadioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
