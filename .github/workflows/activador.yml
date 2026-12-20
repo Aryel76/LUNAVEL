@@ -1,0 +1,27 @@
+name: AMIGO - Activador Windows
+on:
+  push:
+    branches: [lunavel-amigo]
+    paths: ['activador/**', '.github/workflows/activador.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compilar y probar con una clave temporal
+        run: |
+          cd activador
+          gofmt -w *.go
+          GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui -s -w" -o Activar.exe main_windows.go sign.go
+          openssl ecparam -name prime256v1 -genkey -noout -out test.pem
+          PUB=$(openssl ec -in test.pem -pubout -outform DER | base64 -w0)
+          sed -E "s|MFkw[A-Za-z0-9+/=]+|$PUB|" sign.go > fixture.go
+          go run fixture.go test_linux.go
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Activador-Windows
+          path: activador/Activar.exe
