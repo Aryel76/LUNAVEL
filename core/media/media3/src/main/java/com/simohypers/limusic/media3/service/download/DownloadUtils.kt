@@ -195,7 +195,7 @@ internal class DownloadUtils(
             Executor(Runnable::run),
         ).apply {
             maxParallelDownloads = 3
-            minRetryCount = 3
+            minRetryCount = 5
         }
 
     // Main thread only, like every DownloadManager callback: song id to its Media3 state.
@@ -517,6 +517,11 @@ internal class DownloadUtils(
     }
 
     init {
+        coroutineScope.launch(Dispatchers.Main) {
+            dataStoreManager.getString("lunavel_parallel").distinctUntilChanged().collectLatest {
+                downloadManager.maxParallelDownloads = it?.toIntOrNull()?.coerceIn(1,4) ?: 3
+            }
+        }
         val videos = mutableListOf<String>()
         downloadManager.downloadIndex.getDownloads().use { cursor ->
             while (cursor.moveToNext()) {

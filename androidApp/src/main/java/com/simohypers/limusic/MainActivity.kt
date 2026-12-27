@@ -236,25 +236,9 @@ class MainActivity : AppCompatActivity() {
         viewModel.getLocation()
 
         setContent {
-            val prefs = remember { getSharedPreferences("universe7", MODE_PRIVATE) }
-            val bg = remember { androidx.compose.runtime.mutableStateOf(prefs.getString("image",null)) }
             val fileScope = androidx.compose.runtime.rememberCoroutineScope()
             fun notifyFile(msg:String) {
                 android.widget.Toast.makeText(this@MainActivity,msg,android.widget.Toast.LENGTH_LONG).show()
-            }
-            fun changeImage(next:String?) {
-                val old = bg.value
-                prefs.edit().putString("image",next).apply()
-                bg.value=next
-                if(old!=null && old!=next) runCatching {
-                    contentResolver.releasePersistableUriPermission(old.toUri(),Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-            }
-            val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if(uri!=null) try {
-                    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    changeImage(uri.toString())
-                } catch(e:Exception){ notifyFile("No se pudo conservar el acceso a la imagen") }
             }
             val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
                 if(uri!=null) fileScope.launch {
@@ -282,7 +266,7 @@ class MainActivity : AppCompatActivity() {
                     } catch(e:Exception){ notifyFile("No se pudo exportar la lista. Revisá los enlaces y el destino.") }
                 }
             }
-            val files=UniverseFiles(bg.value,{imagePicker.launch(arrayOf("image/*"))},{changeImage(null)},{export.launch("LUNAVEL.m3u8")})
+            val files=UniverseFiles({export.launch("LUNAVEL.m3u8")})
             androidx.compose.runtime.CompositionLocalProvider(LocalUniverseFiles provides files) { App(viewModel) }
             AskForNotificationsWhenNeeded()
         }

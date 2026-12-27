@@ -51,4 +51,28 @@ class LunavelPcmStudioUniverseTest {
         LunavelPcmStudio().process(pcm,48000,2)
         assertTrue(pcm.getShort(pcm.limit()-4).toInt() in 15000..22000)
     }
+
+    @Test fun musicDefaultAndLimits(){
+        val music=LunavelSoundSettings.parse(null)
+        assertEquals(music,LunavelSoundSettings.parse(music.encode()))
+        assertTrue(music.gainDb>0 && music.normalize)
+        val pcm=signal()
+        LunavelAudioLevels.configure(music.copy(gainDb=6f,bassDb=6f,trebleDb=4f))
+        LunavelPcmStudio().process(pcm,48000,2)
+        while(pcm.hasRemaining()) assertTrue(abs(pcm.short.toInt())<=32113)
+    }
+    @Test fun bassBoostPreservesHighs(){
+        val pcm=signal()
+        repeat(4800){i-> val v=(if(i%2==0)5000 else -5000).toShort();pcm.putShort(4*i,v);pcm.putShort(4*i+2,v)}
+        LunavelAudioLevels.configure(LunavelSoundSettings(bassDb=6f))
+        LunavelPcmStudio().process(pcm,48000,2)
+        assertTrue(abs(pcm.getShort(pcm.limit()-4).toInt())>=4900)
+    }
+    @Test fun musicRaisesQuietStereo(){
+        val pcm=signal()
+        repeat(pcm.limit()/2){pcm.putShort(it*2,3000.toShort())}
+        LunavelAudioLevels.configure(LunavelSoundSettings.MUSIC)
+        LunavelPcmStudio().process(pcm,48000,2)
+        assertTrue(pcm.getShort(pcm.limit()-4).toInt()>3900)
+    }
 }

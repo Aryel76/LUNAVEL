@@ -8,11 +8,13 @@ data class LunavelStereoLevel(
     val spectrum: List<Float> = emptyList(), val bpm: Int? = null,
 )
 
-data class LunavelSoundSettings(val balance: Float = 0f, val bassDb: Float = 0f, val width: Float = 1f, val normalize: Boolean = false, val presence: Float = 0f, val compressor: Boolean = false, val night: Boolean = false, val bypass: Boolean = false) {
-    fun encode() = "$balance,$bassDb,$width,${if (normalize) 1 else 0},$presence,${if(compressor) 1 else 0},${if(night) 1 else 0},${if(bypass) 1 else 0}"
+data class LunavelSoundSettings(val balance: Float = 0f, val bassDb: Float = 0f, val width: Float = 1f, val normalize: Boolean = false, val presence: Float = 0f, val compressor: Boolean = false, val night: Boolean = false, val bypass: Boolean = false, val gainDb: Float = 0f, val trebleDb: Float = 0f) {
+    fun encode() = "$balance,$bassDb,$width,${if (normalize) 1 else 0},$presence,${if(compressor) 1 else 0},${if(night) 1 else 0},${if(bypass) 1 else 0},$gainDb,$trebleDb"
     companion object {
         const val KEY = "lunavel_sound_studio_v4"
+        val MUSIC=LunavelSoundSettings(bassDb=2f,width=1.05f,presence=.12f,normalize=true,gainDb=1.5f,trebleDb=1.25f)
         fun parse(raw: String?): LunavelSoundSettings {
+            if(raw.isNullOrBlank()) return MUSIC
             val p = raw.orEmpty().split(",").map { it.toFloatOrNull()?.takeIf { n -> n.isFinite() } }
             return LunavelSoundSettings(
                 (p.getOrNull(0) ?: 0f).coerceIn(-1f,1f),
@@ -21,6 +23,8 @@ data class LunavelSoundSettings(val balance: Float = 0f, val bassDb: Float = 0f,
                 p.getOrNull(3) == 1f,
                 (p.getOrNull(4) ?: 0f).coerceIn(0f,1f),
                 p.getOrNull(5)==1f, p.getOrNull(6)==1f, p.getOrNull(7)==1f,
+                (p.getOrNull(8)?:0f).coerceIn(-6f,6f),
+                (p.getOrNull(9)?:0f).coerceIn(-4f,4f),
             )
         }
     }
@@ -29,7 +33,7 @@ data class LunavelSoundSettings(val balance: Float = 0f, val bassDb: Float = 0f,
 object LunavelAudioLevels {
     private val mutable = MutableStateFlow(LunavelStereoLevel())
     val levels = mutable.asStateFlow()
-    private val sound = MutableStateFlow(LunavelSoundSettings())
+    private val sound = MutableStateFlow(LunavelSoundSettings.MUSIC)
     val settings = sound.asStateFlow()
     fun configure(value: LunavelSoundSettings) { sound.value = value }
     fun publish(left: Float, right: Float, spectrum: List<Float> = emptyList(), bpm: Int? = null) {

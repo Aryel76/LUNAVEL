@@ -54,18 +54,18 @@ fun LunavelIntelligenceCard(navController: NavController) {
             }
             Image(painterResource(cassy),contentDescription="Cassy",modifier=Modifier.size(52.dp))
             Column(Modifier.weight(1f)) {
-                Text("LUNAVEL · Universe 7",style=MaterialTheme.typography.titleMedium)
+                Text("LUNAVEL · 7.1",style=MaterialTheme.typography.titleMedium)
                 Text("Cassy · Tu universo musical",style=MaterialTheme.typography.bodySmall)
             }
         }
-        Button(onClick={page="universe"},modifier=Modifier.fillMaxWidth()){Text("Abrir reproductor Universe")}
+        Button(onClick={page="audio"},modifier=Modifier.fillMaxWidth()){Text("Sonido · Biblioteca · Descargas")}
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={page="mix"},modifier=Modifier.weight(1f)) { Text("DJ Automix") }
             OutlinedButton(onClick={page="smart"},modifier=Modifier.weight(1f)) { Text("Listas Smart") }
         }
         OutlinedButton(onClick={page="radio"},modifier=Modifier.fillMaxWidth()){Text("Radio mundial · AM / FM online")}
     }
-    if(page=="universe") LunavelUniverse {page=""}
+    if(page=="audio") LunavelAudioTools {page=""}
     if(page=="radio") LunavelRadioDialog {page=""}
     if(page=="mix") LunavelMixDialog { page="" }
     if(page=="smart") LunavelSmartPlaylistDialog(navController) { page="" }
@@ -90,7 +90,12 @@ fun LunavelMixDialog(onClose: () -> Unit) {
     var showEq by remember { mutableStateOf(false) }
     val levels by LunavelAudioLevels.levels.collectAsStateWithLifecycle()
     val sound by LunavelAudioLevels.settings.collectAsStateWithLifecycle()
-    fun saveSound(next:LunavelSoundSettings) { LunavelAudioLevels.configure(next);scope.launch { store.putString(LunavelSoundSettings.KEY,next.encode()) } }
+    val autoProfile by store.getString("lunavel_auto_profiles").collectAsStateWithLifecycle(initialValue=null)
+    fun saveSound(next:LunavelSoundSettings) {
+        val key=if(autoProfile=="true" && output!=null) LunavelMixState.profileKey(output.kind.name+"_"+output.name) else LunavelSoundSettings.KEY
+        LunavelAudioLevels.configure(next)
+        scope.launch { store.putString(key,next.encode()) }
+    }
     AlertDialog(onDismissRequest=onClose,title={Text("LUNAVEL · DJ Automix")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("BPM estimado del audio local: "+(levels.bpm?.toString() ?: "analizando…"))

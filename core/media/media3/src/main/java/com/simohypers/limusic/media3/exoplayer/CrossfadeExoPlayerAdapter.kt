@@ -70,6 +70,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -200,9 +203,6 @@ internal class CrossfadeExoPlayerAdapter(
     // ========== Crossfade Settings (loaded from DataStore) ==========
 
     init {
-        coroutineScope.launch {
-            dataStoreManager.getString(LunavelSoundSettings.KEY).collect { LunavelAudioLevels.configure(LunavelSoundSettings.parse(it)) }
-        }
         coroutineScope.launch {
             dataStoreManager.getString(LunavelMixState.ECONOMY_KEY).collect{LunavelMixState.setEconomy(it=="true")}
         }
@@ -521,6 +521,24 @@ internal class CrossfadeExoPlayerAdapter(
             }
         }
     }
+    init {
+        coroutineScope.launch {
+            outputRouter.outputs.map { list -> list.firstOrNull { it.isActive }?.let {
+                LunavelMixState.profileKey(it.kind.name+"_"+it.name)
+            } }.distinctUntilChanged().collectLatest { key ->
+                dataStoreManager.getString("lunavel_auto_profiles").distinctUntilChanged().collectLatest { auto ->
+                    val selected = if(auto=="true" && key!=null) key else LunavelSoundSettings.KEY
+                    dataStoreManager.getString(selected).distinctUntilChanged().collectLatest { raw ->
+                        if(raw==null && selected!=LunavelSoundSettings.KEY) {
+                            dataStoreManager.getString(LunavelSoundSettings.KEY).distinctUntilChanged().collect {
+                                LunavelAudioLevels.configure(LunavelSoundSettings.parse(it))
+                            }
+                        } else LunavelAudioLevels.configure(LunavelSoundSettings.parse(raw))
+                    }
+                }
+            }
+        }
+    }
     private var precacheEnabled = true
     // One track ahead, as the desktop app does: every precached track is a full stream resolution
     // (several YouTube requests), so looking further ahead only spends requests on songs that may
@@ -574,7 +592,7 @@ internal class CrossfadeExoPlayerAdapter(
     // Track retry attempts per media item to avoid infinite retry loops
     private var retryCount = 0
     private var retryVideoId: String? = null
-    private val maxRetryCount = 2
+    private val maxRetryCount = 3
 
     /**
      * Update crossfade state and notify listeners when it changes.
@@ -777,10 +795,10 @@ internal class CrossfadeExoPlayerAdapter(
                     DefaultLoadControl
                         .Builder()
                         .setBufferDurationsMs(
-                            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS * 4,
-                            DefaultLoadControl.DEFAULT_MAX_BUFFER_MS * 4,
-                            0,
-                            0,
+                            25_000,
+                            75_000,
+                            450,
+                            2_500,
                         ).build(),
                 ).setWakeMode(wakeModeFor(cacheKey))
                 .setHandleAudioBecomingNoisy(true)
