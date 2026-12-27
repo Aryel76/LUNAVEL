@@ -60,14 +60,30 @@ jobs:
                   if p.is_file() and (p.suffix in {".kt",".kts",".java",".toml",".py",".xml",".sh",".yml",".pro",".properties",".cpp",".h",".c",".swift",".js",".bat"} or p.name=="gradlew"):
                       out.write("\n\n===== "+name+" =====\n"+p.read_text(errors="replace"))
           PY
-      - name: Check PCM and profile compatibility
-        run: ./gradlew --no-daemon :media3:testReleaseUnitTest --tests '*LunavelPcmStudioUniverseTest'
       - name: Build installable Universe APK
         run: >
           ./gradlew --no-daemon
           -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
           -Pkotlin.daemon.jvmargs=-Xmx2g
           :androidApp:clean :androidApp:assembleRelease
+      - name: Check PCM and profile compatibility on JVM
+        run: |
+          set -eu
+          CHECK="$RUNNER_TEMP/pcm"
+          mkdir -p "$CHECK/src/test/kotlin"
+          cp core/domain/src/commonMain/kotlin/com/simohypers/limusic/domain/data/player/LunavelAudioLevels.kt core/media/media3/src/main/java/com/simohypers/limusic/media3/audio/LunavelPcmStudio.kt core/media/media3/src/test/java/com/simohypers/limusic/media3/audio/LunavelPcmStudioUniverseTest.kt "$CHECK/src/test/kotlin/"
+          echo 'rootProject.name = "pcm"' > "$CHECK/settings.gradle.kts"
+          cat > "$CHECK/build.gradle.kts" <<'EOF'
+          plugins { kotlin("jvm") version "2.4.20" }
+          repositories { mavenCentral() }
+          dependencies {
+              testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+              testImplementation("junit:junit:4.13.2")
+          }
+          tasks.test { useJUnit(); testLogging { events("passed","failed") } }
+          EOF
+          ./gradlew --no-daemon -p "$CHECK" test
+          cp "$CHECK"/build/test-results/test/TEST-*.xml out/
       - name: Verify signature and prepare APK
         env:
           STORE: ${{ secrets.LUNAVEL_KEYSTORE_BASE64 }}
