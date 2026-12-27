@@ -1,8 +1,8 @@
-name: LUNAVEL 6.0.0 - APK Android
+name: LUNAVEL 7.0.0 - APK Android
 on:
   workflow_dispatch:
   push:
-    branches: [lunavel-6.0]
+    branches: [lunavel-7.0]
     paths:
       - '.github/workflows/lunavel-apk.yml'
       - 'androidApp/build.gradle.kts'
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: lunavel-60
+  group: lunavel-70
   cancel-in-progress: false
 jobs:
   build:
@@ -48,13 +48,28 @@ jobs:
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
       - name: Generate LUNAVEL branding
         run: python3 scripts/lunavel_brand.py
-      - name: Build installable Infinity APK
+      - name: Export sources
+        run: |
+          mkdir -p out
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          with open("out/LUNAVEL_7_Codigo.txt","w",encoding="utf-8") as out:
+              for name in subprocess.check_output(["git","ls-files","-z"]).decode().split("\0"):
+                  p=Path(name)
+                  if p.is_file() and (p.suffix in {".kt",".kts",".java",".toml",".py",".xml",".sh",".yml",".pro",".properties",".cpp",".h",".c",".swift",".js",".bat"} or p.name=="gradlew"):
+                      out.write("\n\n===== "+name+" =====\n"+p.read_text(errors="replace"))
+          PY
+      - name: Build installable Universe APK
         run: >
           ./gradlew --no-daemon
           -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
           -Pkotlin.daemon.jvmargs=-Xmx2g
-          :androidApp:clean :androidApp:assembleDebug
+          :androidApp:clean :androidApp:assembleRelease
       - name: Verify signature and prepare APK
+        env:
+          STORE: ${{ secrets.LUNAVEL_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.LUNAVEL_STORE_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p out
@@ -62,7 +77,7 @@ jobs:
           import pathlib, zipfile, shutil
           required = {"armeabi-v7a", "arm64-v8a", "x86_64"}
           candidates = []
-          for p in pathlib.Path("androidApp/build/outputs/apk/debug").rglob("*.apk"):
+          for p in pathlib.Path("androidApp/build/outputs/apk/release").rglob("*.apk"):
               with zipfile.ZipFile(p) as z:
                   abis = {n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}
               print(p, sorted(abis))
@@ -70,14 +85,26 @@ jobs:
                   candidates.append(p)
           if not candidates:
               raise SystemExit("No universal APK with all three supported ABIs")
-          shutil.copy2(max(candidates, key=lambda p: p.stat().st_size), "out/LUNAVEL-6.0.0-universal.apk")
+          shutil.copy2(max(candidates, key=lambda p: p.stat().st_size), "out/LUNAVEL-7.0.0-universal.apk")
           PY
           TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          "$TOOLS/apksigner" verify --print-certs out/LUNAVEL-6.0.0-universal.apk
-          "$TOOLS/aapt" dump badging out/LUNAVEL-6.0.0-universal.apk > out/compatibilidad.txt
-          cat out/compatibilidad.txt
+          KEY="$RUNNER_TEMP/universe.p12"
+          if [ -n "$STORE" ]; then
+            echo "$STORE" | base64 -d > "$KEY"
+          else
+            PASS=$(openssl rand -hex 32)
+            export PASS
+            keytool -genkeypair -keystore "$KEY" -storepass:env PASS -alias lunavel -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=ARIELMOON, O=LUNAVEL, C=AR"
+            echo "Firma de una sola compilación" > out/firma.txt
+          fi
+          "$TOOLS/apksigner" sign --ks "$KEY" --ks-pass env:PASS --ks-key-alias lunavel out/LUNAVEL-7.0.0-universal.apk
+          rm -f "$KEY" out/*.idsig
+          "$TOOLS/apksigner" verify --print-certs out/LUNAVEL-7.0.0-universal.apk
+          "$TOOLS/aapt" dump badging out/LUNAVEL-7.0.0-universal.apk > out/compatibilidad.txt
+          grep -q "name='com.arielmoon.lunavel.universe'" out/compatibilidad.txt
+          if grep -q 'application-debuggable' out/compatibilidad.txt; then exit 1; fi
           grep -q "sdkVersion:'26'" out/compatibilidad.txt
-          grep -q "versionName='6.0.0'" out/compatibilidad.txt
+          grep -q "versionName='7.0.0'" out/compatibilidad.txt
           python3 - <<'PY'
           import zipfile, pathlib, xml.etree.ElementTree as ET
           ns="{http://schemas.android.com/apk/res/android}"
@@ -88,7 +115,7 @@ jobs:
               assert node.find("monochrome").attrib[ns+"drawable"]=="@drawable/monochrome", name
           vector=ET.parse(r/"drawable/lunavel_icon.xml").getroot()
           assert any(p.get(ns+"pathData","").startswith("M31,42") for p in vector)
-          with zipfile.ZipFile("out/LUNAVEL-6.0.0-universal.apk") as apk:
+          with zipfile.ZipFile("out/LUNAVEL-7.0.0-universal.apk") as apk:
               candidates=[n for n in apk.namelist() if n.startswith("res/") and n.endswith(".xml")]
               # Android binary XML string pools use UTF-8 or UTF-16LE.
               marker="M31,42 L77,42 Q84,42 84,49"
@@ -97,14 +124,14 @@ jobs:
               print("Cassy vector verified in compiled APK:",matches)
               pathlib.Path("out/icono-verificado.txt").write_text("Cassy vector present in compiled APK: "+", ".join(matches)+"\n")
           PY
-          "$TOOLS/aapt2" dump resources out/LUNAVEL-6.0.0-universal.apk > /tmp/lunavel-resources.txt
+          "$TOOLS/aapt2" dump resources out/LUNAVEL-7.0.0-universal.apk > /tmp/lunavel-resources.txt
           grep -q 'drawable/lunavel_icon' /tmp/lunavel-resources.txt
           grep -q 'mipmap/ic_launcher_round' /tmp/lunavel-resources.txt
           cd out
-          sha256sum LUNAVEL-6.0.0-universal.apk > SHA256.txt
+          sha256sum LUNAVEL-7.0.0-universal.apk > SHA256.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: LUNAVEL-6.0.0-Universal
+          name: LUNAVEL-7.0.0-Universal
           path: out/
           if-no-files-found: error
           retention-days: 30

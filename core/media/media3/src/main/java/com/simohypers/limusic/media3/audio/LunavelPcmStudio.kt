@@ -13,6 +13,9 @@ internal class LunavelPcmStudio {
     private var levelPower=0.0
     private var normalGain=1.0
     private var normalFrames=0
+    private var vocalLow=0.0
+    private var vocalHigh=0.0
+    private var dynamics=1.0
     private var lowL=0.0
     private var lowR=0.0
     private val envelope=DoubleArray(1200)
@@ -32,7 +35,7 @@ internal class LunavelPcmStudio {
     private var peakL=0f
     private var peakR=0f
     fun clear() {
-        limiterGain=1.0;levelPower=0.0;normalGain=1.0;normalFrames=0;lowL=0.0;lowR=0.0;cursor=0;count=0;frame=0;energy=0.0;previous=0.0;bpm=null;nextEstimate=0
+        vocalLow=0.0;vocalHigh=0.0;dynamics=1.0;limiterGain=1.0;levelPower=0.0;normalGain=1.0;normalFrames=0;lowL=0.0;lowR=0.0;cursor=0;count=0;frame=0;energy=0.0;previous=0.0;bpm=null;nextEstimate=0
         ringPos=0;ringCount=0;lastReport=0;peakL=0f;peakR=0f
         analysisRate=0;analysisChannels=0
     }
@@ -45,8 +48,14 @@ internal class LunavelPcmStudio {
         val economy=LunavelMixState.economy.value
         val settings=LunavelAudioLevels.settings.value
         val stereo=channels==2
-        val effect=stereo && settings!=com.simohypers.limusic.domain.data.player.LunavelSoundSettings()
-        val normalize=settings.normalize && stereo
+        val effect=stereo && !settings.bypass && settings!=com.simohypers.limusic.domain.data.player.LunavelSoundSettings()
+        val normalize=settings.normalize && effect
+        if(!effect) { lowL=0.0;lowR=0.0;vocalLow=0.0;vocalHigh=0.0;dynamics=1.0;limiterGain=1.0 }
+        val highAlpha=1-exp(-2*PI*3600/rate)
+        val lowAlpha=1-exp(-2*PI*350/rate)
+        val attack=1-exp(-1.0/(rate*.004))
+        val recover=1-exp(-1.0/(rate*.18))
+        val threshold=if(settings.night) .12 else .38
         val levelAlpha=1-exp(-1.0/(rate*2.0))
         val gainAlpha=1-exp(-1.0/(rate*1.5))
         if(!normalize) { levelPower=0.0;normalGain=1.0;normalFrames=0 }
@@ -75,11 +84,19 @@ internal class LunavelPcmStudio {
             if(effect) {
                 lowL+=alpha*(l-lowL); lowR+=alpha*(r-lowR)
                 l+=lowL*boost;r+=lowR*boost
-                val mid=(l+r)/2;val side=(l-r)/2*settings.width
+                val center=(l+r)/2
+                vocalLow+=lowAlpha*(center-vocalLow)
+                vocalHigh+=highAlpha*(center-vocalHigh)
+                val mid=center+(vocalHigh-vocalLow)*settings.presence;val side=(l-r)/2*settings.width
                 l=(mid+side)*headroom*(1-max(0f,settings.balance))
                 r=(mid-side)*headroom*(1+min(0f,settings.balance))
+                val inputPeak=max(abs(l),abs(r))
+                val desiredGain=if((settings.compressor||settings.night)&&inputPeak>threshold)
+                    (threshold+(inputPeak-threshold)*(if(settings.night) .12 else .33))/inputPeak else 1.0
+                dynamics+=(if(desiredGain<dynamics) attack else recover)*(desiredGain-dynamics)
+                l*=dynamics;r*=dynamics
                 val peak=max(abs(l),abs(r))
-                val target=if(peak>.98) .98/peak else 1.0
+                val target=if(peak>(if(settings.night) .32 else .98)) (if(settings.night) .32 else .98)/peak else 1.0
                 limiterGain=if(target<limiterGain) target else min(target,limiterGain+release*(1-limiterGain))
                 l*=limiterGain;r*=limiterGain
                 pcm.putShort(pos,(l.coerceIn(-1.0,.999969)*32768).toInt().toShort())

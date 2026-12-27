@@ -54,16 +54,18 @@ fun LunavelIntelligenceCard(navController: NavController) {
             }
             Image(painterResource(cassy),contentDescription="Cassy",modifier=Modifier.size(52.dp))
             Column(Modifier.weight(1f)) {
-                Text("LUNAVEL · Evolution",style=MaterialTheme.typography.titleMedium)
+                Text("LUNAVEL · Universe 7",style=MaterialTheme.typography.titleMedium)
                 Text("Cassy · Tu universo musical",style=MaterialTheme.typography.bodySmall)
             }
         }
+        Button(onClick={page="universe"},modifier=Modifier.fillMaxWidth()){Text("Abrir reproductor Universe")}
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={page="mix"},modifier=Modifier.weight(1f)) { Text("DJ Automix") }
             OutlinedButton(onClick={page="smart"},modifier=Modifier.weight(1f)) { Text("Listas Smart") }
         }
         OutlinedButton(onClick={page="radio"},modifier=Modifier.fillMaxWidth()){Text("Radio mundial · AM / FM online")}
     }
+    if(page=="universe") LunavelUniverse {page=""}
     if(page=="radio") LunavelRadioDialog {page=""}
     if(page=="mix") LunavelMixDialog { page="" }
     if(page=="smart") LunavelSmartPlaylistDialog(navController) { page="" }
@@ -112,6 +114,11 @@ fun LunavelMixDialog(onClose: () -> Unit) {
             LunavelSwitch("Ecualizador integrado",eq==DataStoreManager.TRUE) { scope.launch{store.setEqualizerType(DataStoreManager.EQUALIZER_TYPE_BUILT_IN);store.setEqualizerEnabled(it)} }
             OutlinedButton(onClick={showEq=!showEq}) { Text(if(showEq) "Ocultar ecualizador" else "Sound Studio") }
             if(showEq) {
+                LunavelSwitch("Omitir efectos PCM",sound.bypass){ saveSound(sound.copy(bypass=it)) }
+                LunavelSwitch("Compresor estéreo",sound.compressor){ saveSound(sound.copy(compressor=it)) }
+                LunavelSwitch("Modo noche",sound.night){ saveSound(sound.copy(night=it)) }
+                Text("Presencia vocal · "+(100*sound.presence).toInt()+"%")
+                Slider(value=sound.presence,onValueChange={saveSound(sound.copy(presence=it))})
                 Text("Balance estéreo")
                 Slider(value=sound.balance,onValueChange={saveSound(sound.copy(balance=it))},valueRange=-1f..1f)
                 OutlinedButton(onClick={saveSound(sound.copy(normalize=!sound.normalize))}) { Text(if(sound.normalize) "Volumen uniforme: activado" else "Volumen uniforme: desactivado") }

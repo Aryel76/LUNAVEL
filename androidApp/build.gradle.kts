@@ -35,7 +35,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.arielmoon.lunavel.evolutionpreview"
+        applicationId = "com.arielmoon.lunavel.universe"
         minSdk = 26
         targetSdk = 36
         versionName =
@@ -83,8 +83,8 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("limusic")
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
