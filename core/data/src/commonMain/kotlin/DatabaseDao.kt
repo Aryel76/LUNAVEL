@@ -52,6 +52,9 @@ private const val PLACEHOLDER_ALBUM_NAME = "Album"
 
 @Dao
 interface DatabaseDao {
+    @Query("UPDATE song SET title = :title, albumName = :album, artistName = :artists WHERE videoId = :videoId")
+    suspend fun editLocalMetadata(videoId:String, title:String, album:String?, artists:List<String>): Int
+
     // Transaction request with multiple queries
     @Transaction
     suspend fun getAllRecentData(): List<RecentlyType> {

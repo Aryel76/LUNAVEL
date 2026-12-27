@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDateTime
 
 interface SongRepository {
+    suspend fun editLocalMetadata(videoId:String, title:String, album:String?, artists:List<String>): Int
+
     fun getAllSongs(limit: Int): Flow<List<SongEntity>>
 
     suspend fun setInLibrary(

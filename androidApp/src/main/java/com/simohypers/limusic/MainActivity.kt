@@ -4,6 +4,8 @@ import com.simohypers.limusic.domain.repository.DeviceLinkRepository
 import android.Manifest
 import com.simohypers.limusic.ui.screen.home.UniverseFiles
 import com.simohypers.limusic.ui.screen.home.LocalUniverseFiles
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +72,8 @@ import java.util.concurrent.TimeUnit
 @Suppress("DEPRECATION")
 class MainActivity : AppCompatActivity() {
     val viewModel: SharedViewModel by inject()
+    private val songLibrary by inject<com.simohypers.limusic.domain.repository.SongRepository>()
+    private val userLists by inject<com.simohypers.limusic.domain.repository.LocalPlaylistRepository>()
     val mediaPlayerHandler by inject<MediaPlayerHandler>()
     val dataStoreManager: DataStoreManager by inject()
 
@@ -266,7 +270,39 @@ class MainActivity : AppCompatActivity() {
                     } catch(e:Exception){ notifyFile("No se pudo exportar la lista. Revisá los enlaces y el destino.") }
                 }
             }
-            val files=UniverseFiles({export.launch("LUNAVEL.m3u8")})
+            val importList=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+                if(uri!=null) fileScope.launch {
+                    try {
+                        val summary=withContext(Dispatchers.IO) {
+                            val ids=requireNotNull(contentResolver.openInputStream(uri)).bufferedReader().useLines { lines ->
+                                lines.map{it.trim().removePrefix("\uFEFF")}.filter{it.isNotEmpty() && !it.startsWith("#")}.map { line->
+                                    val link=line.toUri()
+                                    when(link.host?.lowercase()){
+                                        "www.youtube.com","youtube.com","music.youtube.com"->link.getQueryParameter("v")?:line
+                                        "youtu.be"->link.lastPathSegment?:line
+                                        else->line
+                                    }
+                                }.distinct().toList()
+                            }
+                            val known=songLibrary.getAllSongs(Int.MAX_VALUE).first().associateBy{it.videoId}
+                            val tracks=ids.mapNotNull{known[it]}
+                            if(tracks.isEmpty()) "Ninguna coincidencia en tu biblioteca"
+                            else {
+                                val listId=userLists.createLocalPlaylist("Importada · "+java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("dd-MM HH:mm")))
+                                var saved=0
+                                for(track in tracks){
+                                    val result=userLists.addTrackToLocalPlaylist(listId,track,"OK","OK","Error").lastOrNull()
+                                    if(result is com.simohypers.limusic.domain.utils.LocalResource.Success) saved++
+                                }
+                                "Lista importada · $saved de ${ids.size} temas únicos"
+                            }
+                        }
+                        notifyFile(summary)
+                    } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                    catch(e:Exception){notifyFile("Importación interrumpida. Revisá las listas locales.")}
+                }
+            }
+            val files=UniverseFiles({export.launch("LUNAVEL.m3u8")},{importList.launch(arrayOf("*/*"))})
             androidx.compose.runtime.CompositionLocalProvider(LocalUniverseFiles provides files) { App(viewModel) }
             AskForNotificationsWhenNeeded()
         }

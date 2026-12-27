@@ -66,6 +66,9 @@ internal class SongRepositoryImpl(
     private val youTube: YouTube,
     private val librarySync: LibrarySync,
 ) : SongRepository {
+    override suspend fun editLocalMetadata(videoId:String, title:String, album:String?, artists:List<String>): Int =
+        localDataSource.editLocalMetadata(videoId,title,album,artists)
+
     override fun getAllSongs(limit: Int): Flow<List<SongEntity>> =
         flow {
             emit(localDataSource.getAllSongs(limit))

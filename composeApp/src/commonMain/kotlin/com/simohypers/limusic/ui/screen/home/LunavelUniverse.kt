@@ -44,7 +44,7 @@ import com.simohypers.limusic.common.QUALITY
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class UniverseFiles(val export:()->Unit)
+data class UniverseFiles(val export:()->Unit,val importList:()->Unit)
 val LocalUniverseFiles=staticCompositionLocalOf<UniverseFiles?> { null }
 
 @Composable
@@ -100,15 +100,48 @@ fun LunavelAudioTools(close:()->Unit) {
                             if(enabled==DataStoreManager.TRUE) EqualizerSection()
                         }
                         1->{
-                            if(files!=null) OutlinedButton(onClick=files.export){Text("Exportar cola M3U8")}
+                            if(files!=null) {
+                                OutlinedButton(onClick=files.export){Text("Exportar cola M3U8")}
+                                OutlinedButton(onClick=files.importList){Text("Importar lista M3U8")}
+                                Text("Se buscan las canciones en la biblioteca local.",style=MaterialTheme.typography.bodySmall)
+                            }
                             val repo=koinInject<SongRepository>()
-                            val songs by remember(repo){repo.getAllSongs(Int.MAX_VALUE)}.collectAsStateWithLifecycle(initialValue=emptyList())
+                            var editing by remember {mutableStateOf<com.simohypers.limusic.domain.data.entities.SongEntity?>(null)}
+                            var revision by remember {mutableStateOf(0)}
+                            val songs by remember(repo,revision){repo.getAllSongs(Int.MAX_VALUE)}.collectAsStateWithLifecycle(initialValue=emptyList())
                             var query by remember{mutableStateOf("")}
                             var duplicates by remember{mutableStateOf(false)}
                             var message by remember{mutableStateOf("")}
                             var limit by remember(query,duplicates){mutableStateOf(25)}
                             OutlinedTextField(value=query,onValueChange={query=it},label={Text("Tema, álbum o artista")},singleLine=true)
                             AudioToggle("Posibles duplicados",duplicates){duplicates=it}
+                            editing?.let { song ->
+                                var title by remember(song){mutableStateOf(song.title)}
+                                var album by remember(song){mutableStateOf(song.albumName.orEmpty())}
+                                var artist by remember(song){mutableStateOf(song.artistName.orEmpty().joinToString("; "))}
+                                val names=artist.split(';').map{it.trim()}.filter{it.isNotEmpty()}
+                                val valid=title.isNotBlank() && (song.artistId.isNullOrEmpty() || names.size==song.artistName.orEmpty().size)
+                                var busy by remember {mutableStateOf(false)}
+                                var error by remember {mutableStateOf(false)}
+                                AlertDialog(onDismissRequest={if(!busy)editing=null},title={Text("Editar en la biblioteca")},text={
+                                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                                        OutlinedTextField(title,{title=it.take(240)},label={Text("Título")},singleLine=true)
+                                        OutlinedTextField(artist,{artist=it.take(500)},label={Text("Artistas separados por ;")},singleLine=true)
+                                        OutlinedTextField(album,{album=it.take(240)},label={Text("Álbum")},singleLine=true)
+                                        Text("Conservá el orden de los artistas vinculados. Solo cambia la ficha local.")
+                                        if(!valid)Text("Revisá el título y la cantidad de artistas.")
+                                        if(error)Text("No se guardaron los cambios.")
+                                    }
+                                },confirmButton={TextButton(enabled=valid && !busy,onClick={
+                                    busy=true
+                                    scope.launch {
+                                        try {
+                                            val changed=repo.editLocalMetadata(song.videoId,title.trim(),album.trim().ifBlank{null},names)
+                                            if(changed==1){revision++;editing=null;message="Ficha guardada"} else error=true
+                                        } catch(e:CancellationException){throw e} catch(e:Exception){error=true} finally {busy=false}
+                                    }
+                                }){Text("Guardar")}},dismissButton={TextButton(enabled=!busy,onClick={editing=null}){Text("Cancelar")}})
+                            }
                             val index by produceState(emptyList<Pair<com.simohypers.limusic.domain.data.entities.SongEntity,String>>(),songs){
                                 value=withContext(Dispatchers.Default){songs.map{it to clean71(it.title+" "+it.artistName.orEmpty().joinToString(" ")+" "+it.albumName.orEmpty())}}
                             }
@@ -120,10 +153,13 @@ fun LunavelAudioTools(close:()->Unit) {
                             Text("${matches.size} resultados · tocá para agregar a la cola")
                             if(message.isNotEmpty()) Text(message)
                             matches.take(limit).forEach { song->
-                                TextButton(onClick={scope.launch{
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                TextButton(modifier=Modifier.weight(1f),onClick={scope.launch{
                                     if(handler.queueData.value?.data?.listTracks?.any{it.videoId==song.videoId}==true) message="Ya está en la cola"
                                     else {handler.addToQueue(listOf(song.toTrack()));message="Agregado · "+song.title}
                                 }}) {Text(song.title+" · "+song.artistName.orEmpty().joinToString())}
+                                TextButton(onClick={editing=song}){Text("Editar")}
+                                }
                             }
                             if(limit<matches.size) TextButton(onClick={limit+=25}){Text("Ver más")}
                         }

@@ -65,6 +65,9 @@ internal class LocalDataSource(
 
     suspend fun insertSearchHistory(searchHistory: SearchHistory) = databaseDao.insertSearchHistory(searchHistory)
 
+    suspend fun editLocalMetadata(videoId:String, title:String, album:String?, artists:List<String>): Int =
+        databaseDao.editLocalMetadata(videoId,title,album,artists)
+
     suspend fun getAllSongs(limit: Int) = databaseDao.getAllSongs(limit)
 
     suspend fun getRecentSongs(
