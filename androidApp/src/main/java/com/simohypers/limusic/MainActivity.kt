@@ -2,6 +2,11 @@ package com.simohypers.limusic
 
 import com.simohypers.limusic.domain.repository.DeviceLinkRepository
 import android.Manifest
+import com.simohypers.limusic.ui.screen.home.UniverseFiles
+import com.simohypers.limusic.ui.screen.home.LocalUniverseFiles
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import com.simohypers.limusic.domain.repository.ArtistRepository
 import com.simohypers.limusic.domain.mediaservice.handler.DownloadHandler
@@ -231,7 +236,54 @@ class MainActivity : AppCompatActivity() {
         viewModel.getLocation()
 
         setContent {
-            App(viewModel)
+            val prefs = remember { getSharedPreferences("universe7", MODE_PRIVATE) }
+            val bg = remember { androidx.compose.runtime.mutableStateOf(prefs.getString("image",null)) }
+            val fileScope = androidx.compose.runtime.rememberCoroutineScope()
+            fun notifyFile(msg:String) {
+                android.widget.Toast.makeText(this@MainActivity,msg,android.widget.Toast.LENGTH_LONG).show()
+            }
+            fun changeImage(next:String?) {
+                val old = bg.value
+                prefs.edit().putString("image",next).apply()
+                bg.value=next
+                if(old!=null && old!=next) runCatching {
+                    contentResolver.releasePersistableUriPermission(old.toUri(),Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if(uri!=null) try {
+                    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    changeImage(uri.toString())
+                } catch(e:Exception){ notifyFile("No se pudo conservar el acceso a la imagen") }
+            }
+            val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
+                if(uri!=null) fileScope.launch {
+                    try {
+                        val items=mediaPlayerHandler.queueData.value?.data?.listTracks.orEmpty()
+                        val count=withContext(Dispatchers.IO){
+                            val rows=items.mapNotNull { track ->
+                                val id=track.videoId
+                                val link=when {
+                                    id.matches(Regex("[a-zA-Z0-9_-]{11}")) -> "https://music.youtube.com/watch?v="+id
+                                    id.startsWith("content://") || id.startsWith("file://") -> id
+                                    else -> return@mapNotNull null
+                                }
+                                val label=track.title.replace('\n',' ').replace('\r',' ')
+                                "#EXTINF:"+(track.durationSeconds?:-1)+","+label+"\n"+link.replace("\n","").replace("\r","")
+                            }
+                            require(rows.isNotEmpty())
+                            requireNotNull(contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { writer ->
+                                writer.write("#EXTM3U\n")
+                                rows.forEach { writer.write(it+"\n") }
+                            }
+                            rows.size
+                        }
+                        notifyFile("Lista guardada · $count de ${items.size} enlaces")
+                    } catch(e:Exception){ notifyFile("No se pudo exportar la lista. Revisá los enlaces y el destino.") }
+                }
+            }
+            val files=UniverseFiles(bg.value,{imagePicker.launch(arrayOf("image/*"))},{changeImage(null)},{export.launch("LUNAVEL.m3u8")})
+            androidx.compose.runtime.CompositionLocalProvider(LocalUniverseFiles provides files) { App(viewModel) }
             AskForNotificationsWhenNeeded()
         }
     }

@@ -5,7 +5,7 @@ on:
     branches: [lunavel-7.0]
     paths:
       - '.github/workflows/lunavel-apk.yml'
-      - 'androidApp/build.gradle.kts'
+      - 'androidApp/**'
       - 'gradle/libs.versions.toml'
       - 'core/**'
       - 'composeApp/**'
@@ -60,6 +60,8 @@ jobs:
                   if p.is_file() and (p.suffix in {".kt",".kts",".java",".toml",".py",".xml",".sh",".yml",".pro",".properties",".cpp",".h",".c",".swift",".js",".bat"} or p.name=="gradlew"):
                       out.write("\n\n===== "+name+" =====\n"+p.read_text(errors="replace"))
           PY
+      - name: Check PCM and profile compatibility
+        run: ./gradlew --no-daemon :media3:testReleaseUnitTest --tests '*LunavelPcmStudioUniverseTest'
       - name: Build installable Universe APK
         run: >
           ./gradlew --no-daemon

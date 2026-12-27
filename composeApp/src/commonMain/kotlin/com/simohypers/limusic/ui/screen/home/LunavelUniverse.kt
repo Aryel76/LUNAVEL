@@ -45,6 +45,9 @@ import coil3.compose.AsyncImage
 import com.simohypers.limusic.domain.mediaservice.handler.PlayerEvent
 import kotlin.math.*
 
+data class UniverseFiles(val image:String?,val pick:()->Unit,val clear:()->Unit,val export:()->Unit)
+val LocalUniverseFiles=staticCompositionLocalOf<UniverseFiles?> { null }
+
 private val skins7=listOf("Aurora Glass","Cyber Neon","Black Diamond","Retro Analog","Cosmic Universe","Cassy Dream")
 private val modes7=listOf("Barras","Órbita","VU estéreo","Vinilo","Ondas","Partículas")
 private val lights7=listOf(Color(0xFF77F4DB),Color(0xFFD4FF48),Color(0xFFEAD3A0),Color(0xFFFFAF69),Color(0xFFC5ABFF),Color(0xFFFFAAD9))
@@ -52,6 +55,7 @@ private val inks7=listOf(Color(0xFF204754),Color(0xFF163628),Color.Black,Color(0
 
 @Composable
 fun LunavelUniverse(close:()->Unit) {
+    val files=LocalUniverseFiles.current
     val handler=koinInject<MediaPlayerHandler>()
     val store=koinInject<DataStoreManager>()
     val scope=rememberCoroutineScope()
@@ -69,7 +73,7 @@ fun LunavelUniverse(close:()->Unit) {
         scope.launch {
             store.putString("universe7","$s,$m,${if(c)1 else 0},$q")
             LunavelMixState.setEconomy(q==0)
-            store.putString(LunavelMixState.ECONOMY_KEY,if(q==0) DataStoreManager.TRUE else DataStoreManager.FALSE)
+            store.putString(LunavelMixState.ECONOMY_KEY,(q==0).toString())
         }
     }
     fun event(e:PlayerEvent) { scope.launch { handler.onPlayerEvent(e) } }
@@ -90,7 +94,8 @@ fun LunavelUniverse(close:()->Unit) {
     Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.fillMaxSize(),color=Color(0xFF090A12),contentColor=Color.White){
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(inks7[skin],Color(0xFF090A12)))).safeDrawingPadding()){
-                if(art!=null && quality==2 && skin!=2) AsyncImage(model=art,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize().alpha(.13f).blur(24.dp))
+                if(files?.image!=null) AsyncImage(model=files.image,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize().alpha(.28f))
+                else if(art!=null && quality==2 && skin!=2) AsyncImage(model=art,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize().alpha(.13f).blur(24.dp))
                 if(full) {
                     UniverseScope(mode,a,ctrl.isPlaying,quality,Modifier.fillMaxSize().clickable{full=false})
                     Text(title,Modifier.align(Alignment.TopStart).padding(20.dp),maxLines=1)
@@ -121,6 +126,7 @@ fun LunavelUniverse(close:()->Unit) {
                         }
                     }
                     if(!car){
+                        UniverseSeek(handler,now.mediaItem.mediaId,a)
                         UniverseScope(mode,a,ctrl.isPlaying,quality,Modifier.fillMaxWidth().height(100.dp).clip(shape).background(Color.Black.copy(.28f)).clickable{full=true})
                         Row(Modifier.horizontalScroll(rememberScrollState())){
                             listOf("Diseño","Sonido","Cola","Dormir").forEachIndexed{i,label-> TextButton(onClick={tab=i}){Text(label,color=if(tab==i)a else Color.LightGray)} }
@@ -130,6 +136,10 @@ fun LunavelUniverse(close:()->Unit) {
                                 UniverseOptions(skins7,skin,a){set(s=it)}
                                 UniverseOptions(modes7,mode,a){set(m=it)}
                                 UniverseOptions(listOf("Ahorro","Normal","Alta"),quality,a){set(q=it)}
+                                if(files!=null) Row {
+                                    TextButton(onClick=files.pick){Text("Elegir fondo",color=a)}
+                                    if(files.image!=null) TextButton(onClick=files.clear){Text("Quitar fondo",color=a)}
+                                }
                                 TextButton(onClick={set(c=!mascot)}){Text(if(mascot)"Ocultar a Cassy" else "Mostrar a Cassy",color=a)}
                             }
                             1->{
@@ -140,11 +150,14 @@ fun LunavelUniverse(close:()->Unit) {
                             }
                             2->{
                                 val songs=queue?.data?.listTracks.orEmpty()
-                                val repeated=songs.groupingBy{it.videoId}.eachCount().filterValues{it>1}
+                                val repeated=remember(songs){songs.groupingBy{it.videoId}.eachCount().filterValues{it>1}}
+                                var limit by remember {mutableStateOf(30)}
+                                if(files!=null && songs.isNotEmpty()) TextButton(onClick=files.export){Text("Exportar enlaces · M3U8",color=a)}
                                 Text("${songs.size} en cola · ${repeated.size} títulos repetidos")
-                                songs.take(100).forEachIndexed{i,song->
+                                songs.take(limit).forEachIndexed{i,song->
                                     TextButton(onClick={handler.playMediaItemInMediaSource(i)}){Text(song.title+if(song.videoId in repeated)" · repetido" else "",color=a)}
                                 }
+                                if(limit<songs.size) TextButton(onClick={limit+=30}){Text("Ver más",color=a)}
                             }
                             else->{
                                 val timer by handler.sleepTimerState.collectAsStateWithLifecycle()
@@ -207,6 +220,31 @@ fun LunavelUniverse(close:()->Unit) {
                     drawCircle(a.copy(.2f+.8f*v),radius*(.008f+.025f*v),polar(i*37,181,radius*(.06f+.91f*v*((i%17)+1)/17)))
                 }
             }
+        }
+    }
+}
+
+@Composable private fun UniverseSeek(handler:MediaPlayerHandler,id:String,a:Color){
+    var duration by remember(id){mutableStateOf(0L)}
+    var elapsed by remember(id){mutableStateOf(0L)}
+    var drag by remember(id){mutableStateOf<Float?>(null)}
+    LaunchedEffect(id,handler){
+        while(true){
+            duration=handler.player.duration.coerceAtLeast(0L)
+            elapsed=handler.player.currentPosition.coerceIn(0L,duration)
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    fun stamp(ms:Long)=(ms/60000).toString()+":"+(ms/1000%60).toString().padStart(2,'0')
+    if(duration>0){
+        val value=drag?: (elapsed.toFloat()/duration).coerceIn(0f,1f)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(stamp((value*duration).toLong()),color=a,fontSize=12.sp)
+            Slider(value=value,onValueChange={drag=it},modifier=Modifier.weight(1f),onValueChangeFinished={
+                drag?.let{elapsed=(it*duration).toLong();handler.player.seekTo(elapsed)}
+                drag=null
+            })
+            Text(stamp(duration),color=a,fontSize=12.sp)
         }
     }
 }
