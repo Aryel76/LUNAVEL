@@ -1,6 +1,14 @@
 package com.simohypers.limusic.ui.screen.home
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.simohypers.limusic.domain.repository.PlaylistRepository
+import com.simohypers.limusic.domain.data.model.browse.album.Track
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.painterResource
 import limusic.composeapp.generated.resources.Res
@@ -54,17 +62,19 @@ fun LunavelIntelligenceCard(navController: NavController) {
             }
             Image(painterResource(cassy),contentDescription="Cassy",modifier=Modifier.size(52.dp))
             Column(Modifier.weight(1f)) {
-                Text("LUNAVEL · 7.1",style=MaterialTheme.typography.titleMedium)
+                Text("LUNAVEL · 8.0",style=MaterialTheme.typography.titleMedium)
                 Text("Cassy · Tu universo musical",style=MaterialTheme.typography.bodySmall)
             }
         }
-        Button(onClick={page="audio"},modifier=Modifier.fillMaxWidth()){Text("Sonido · Biblioteca · Descargas")}
+        Button(onClick={page="lists"},modifier=Modifier.fillMaxWidth()){Text("Explorar listas")}
+        OutlinedButton(onClick={page="audio"},modifier=Modifier.fillMaxWidth()){Text("Sonido · Biblioteca · Descargas")}
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick={page="mix"},modifier=Modifier.weight(1f)) { Text("DJ Automix") }
+            OutlinedButton(onClick={page="mix"},modifier=Modifier.weight(1f)) { Text("DJ · Mezcla") }
             OutlinedButton(onClick={page="smart"},modifier=Modifier.weight(1f)) { Text("Listas Smart") }
         }
         OutlinedButton(onClick={page="radio"},modifier=Modifier.fillMaxWidth()){Text("Radio mundial · AM / FM online")}
     }
+    if(page=="lists") ListExplorer({page=""},{page="mix"})
     if(page=="audio") LunavelAudioTools {page=""}
     if(page=="radio") LunavelRadioDialog {page=""}
     if(page=="mix") LunavelMixDialog { page="" }
@@ -96,11 +106,9 @@ fun LunavelMixDialog(onClose: () -> Unit) {
         LunavelAudioLevels.configure(next)
         scope.launch { store.putString(key,next.encode()) }
     }
-    AlertDialog(onDismissRequest=onClose,title={Text("LUNAVEL · DJ Automix")},text={
+    AlertDialog(onDismissRequest=onClose,title={Text("LUNAVEL · DJ · Mezcla")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("BPM estimado del audio local: "+(levels.bpm?.toString() ?: "analizando…"))
-            Text("Bandeja A · "+(decks.outgoing.ifBlank{"Sin mezcla activa"}))
-            Text("Bandeja B · "+(decks.incoming.ifBlank{"Siguiente canción preparada por el motor"}))
+            DjMonitor(handler)
             Slider(value=decks.progress,onValueChange={handler.player.setLunavelManualMix(it)},enabled=decks.active&&decks.manual)
             Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 OutlinedButton(onClick={feedback=if(handler.player.startLunavelManualMix())"Mezcla iniciada" else "Esperá a que la siguiente pista esté preparada."},enabled=!decks.active,modifier=Modifier.weight(1f)){Text("Mezclar")}
@@ -208,4 +216,241 @@ private fun LunavelSmartPlaylistDialog(navController:NavController,onClose:()->U
             }
         }) { Text(if(playlistId!=null) "Abrir lista" else "Generar") }
     },dismissButton={TextButton(onClick=onClose,enabled=!busy){Text("Cerrar")}})
+}
+
+private data class Collection8(val id:String,val title:String,val author:String,val count:String,val image:String?,val local:Long?=null)
+private fun norm8(s:String)=s.lowercase().trim().replace('á','a').replace('é','e').replace('í','i').replace('ó','o').replace('ú','u')
+private fun Track.label8()=artists.orEmpty().joinToString{it.name}
+private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${seconds%60} s"
+
+@Composable private fun ListExplorer(close:()->Unit,dj:()->Unit){
+    val online=koinInject<SearchRepository>()
+    val remote=koinInject<PlaylistRepository>()
+    val local=koinInject<LocalPlaylistRepository>()
+    val store=koinInject<DataStoreManager>()
+    val handler=koinInject<MediaPlayerHandler>()
+    val scope=rememberCoroutineScope()
+    val own by remember{local.getAllLocalPlaylists()}.collectAsStateWithLifecycle(initialValue=emptyList())
+    val past by remember{store.getString("list_history8")}.collectAsStateWithLifecycle(initialValue=null)
+    val history=past.orEmpty().lines().filter{it.isNotBlank()}
+    var q by remember{mutableStateOf("")}
+    var tags by remember{mutableStateOf(setOf<String>())}
+    var source by remember{mutableStateOf(0)}
+    var results by remember{mutableStateOf(emptyList<Collection8>())}
+    var selected by remember{mutableStateOf(setOf<String>())}
+    var tracks by remember{mutableStateOf(emptyList<Track>())}
+    var skip by remember{mutableStateOf(setOf<Int>())}
+    var filter by remember{mutableStateOf("")}
+    var name by remember{mutableStateOf("")}
+    var busy by remember{mutableStateOf(false)}
+    var message by remember{mutableStateOf("")}
+    var order by remember{mutableStateOf(0)}
+    var unique by remember{mutableStateOf(true)}
+    var details by remember{mutableStateOf(false)}
+    var showHistory by remember{mutableStateOf(false)}
+    var maxMinutes by remember{mutableStateOf("")}
+    var creator by remember{mutableStateOf("")}
+    var minCount by remember{mutableStateOf("")}
+    fun work(action:suspend ()->Unit){
+        if(busy)return
+        busy=true
+        scope.launch{
+            try{action()}catch(e:CancellationException){throw e}
+            catch(e:Exception){message="Operación interrumpida. Revisá la conexión y las listas guardadas."}
+            finally{busy=false}
+        }
+    }
+    val chosen=remember(tracks,skip,unique,maxMinutes){
+        var left=(maxMinutes.toIntOrNull()?.toLong()?:100000000L)*60
+        val seen=hashSetOf<String>()
+        tracks.filterIndexed{i,t->
+            val seconds=t.durationSeconds?:0
+            if(i in skip || !t.isAvailable || (maxMinutes.isNotEmpty() && seconds<=0) || seconds>left || (unique && !seen.add(t.videoId)))false
+            else{left-=seconds.coerceAtLeast(0);true}
+        }
+    }
+    val visible=remember(tracks,filter){tracks.indices.filter{i->norm8(tracks[i].title+" "+tracks[i].label8()).contains(norm8(filter))}}
+    val rows=remember(results,creator,minCount,order){
+        fun count(c:Collection8)=c.count.filter{it.isDigit()}.toIntOrNull()?:0
+        val matches=results.filter{norm8(it.author).contains(norm8(creator)) && count(it)>=(minCount.toIntOrNull()?:0)}
+        when(order){1->matches.sortedBy{norm8(it.title)};2->matches.sortedByDescending{count(it)};else->matches}
+    }
+    fun back(){if(details){details=false;message=""}else close()}
+    Dialog(onDismissRequest={if(!busy)back()},properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(Modifier.fillMaxSize()){
+            Column(Modifier.safeDrawingPadding().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(if(details)"Preparar sesión" else "Explorar listas",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                    TextButton(onClick={back()},enabled=!busy){Text(if(details)"Volver" else "Cerrar")}
+                }
+                if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
+                if(!details){
+                    LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        item{
+                            OutlinedTextField(q,{q=it},Modifier.fillMaxWidth(),label={Text("Género, artista, país, año o temática")},singleLine=true)
+                            Row(Modifier.horizontalScroll(rememberScrollState())){
+                                listOf("Ambas","YouTube Music","Mis listas").forEachIndexed{i,s->TextButton(onClick={source=i}){Text(if(i==source)"✓ $s" else s)}}
+                            }
+                            Row(Modifier.horizontalScroll(rememberScrollState())){
+                                listOf("Cuarteto","Cumbia","Argentina","Fiesta","2027","2026","Años 90","Años 80","Rock","Pop","Electrónica","Relax","Entrenamiento","Sesión DJ","Romántica").forEach{s->
+                                    FilterChip(selected=s in tags,onClick={tags=if(s in tags)tags-s else tags+s},label={Text(s)})
+                                    Spacer(Modifier.width(5.dp))
+                                }
+                            }
+                            Row{
+                                Button(enabled=!busy,onClick={
+                                    val query=(listOf(q)+tags).joinToString(" ").trim()
+                                    val origin=source
+                                    work{
+                                        message="Buscando…";selected=emptySet()
+                                        val words=norm8(query).split(" ")
+                                        val mine=if(origin==1)emptyList() else own.filter{p->words.all{it in norm8(p.title)}}.map{Collection8("local"+it.id,it.title,"Biblioteca",it.tracks.orEmpty().size.toString(),it.thumbnail,it.id)}
+                                        results=mine
+                                        val response=if(origin==2 || query.isBlank())null else online.getSearchDataPlaylist(query).lastOrNull()
+                                        val found=response?.data.orEmpty().map{Collection8(it.browseId,it.title,it.author,it.itemCount,it.thumbnails.lastOrNull()?.url)}
+                                        results=(mine+found).distinctBy{it.id}
+                                        message=when{
+                                            origin!=2 && query.isBlank()->"Escribí algo para buscar en YouTube Music."
+                                            origin!=2 && response?.data==null->"No se pudo consultar YouTube Music."
+                                            else->"${results.size} listas encontradas"
+                                        }
+                                        if(query.isNotBlank())store.putString("list_history8",(listOf(query)+history).distinct().take(20).joinToString("\n"))
+                                    }
+                                }){Text("Buscar")}
+                                TextButton(onClick={showHistory=!showHistory}){Text("Historial")}
+                                TextButton(onClick={q="";tags=emptySet();creator="";minCount=""}){Text("Limpiar")}
+                            }
+                            if(showHistory){
+                                history.forEach{s->TextButton(onClick={q=s;tags=emptySet();showHistory=false}){Text(s)}}
+                                TextButton(onClick={scope.launch{store.putString("list_history8","")}}){Text("Borrar historial")}
+                            }
+                            Row{
+                                OutlinedTextField(creator,{creator=it},Modifier.weight(1f),label={Text("Creador")},singleLine=true)
+                                OutlinedTextField(minCount,{minCount=it.filter{c->c.isDigit()}.take(6)},Modifier.weight(1f),label={Text("Mín. temas")},singleLine=true)
+                            }
+                            TextButton(onClick={order=(order+1)%3}){Text("Orden · "+listOf("Relevancia","Nombre","Más temas")[order]+" · "+rows.size)}
+                        }
+                        items(rows){p->
+                            Card(onClick={selected=if(p.id in selected)selected-p.id else selected+p.id},enabled=!busy){
+                                Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+                                    coil3.compose.AsyncImage(model=p.image,contentDescription=null,modifier=Modifier.size(52.dp))
+                                    Column(Modifier.weight(1f).padding(horizontal=8.dp)){
+                                        Text(p.title,style=MaterialTheme.typography.titleMedium)
+                                        Text(p.author+" · "+p.count,style=MaterialTheme.typography.bodySmall)
+                                    }
+                                    Checkbox(checked=p.id in selected,onCheckedChange=null)
+                                }
+                            }
+                        }
+                    }
+                    Button(modifier=Modifier.fillMaxWidth(),enabled=selected.isNotEmpty()&&!busy,onClick={
+                        val picks=results.filter{it.id in selected}
+                        work{
+                            val all=mutableListOf<Track>()
+                            var failures=0
+                            picks.forEachIndexed{i,p->
+                                message="Leyendo lista ${i+1} de ${picks.size}"
+                                val batch=try{
+                                    if(p.local!=null)local.getFullPlaylistTracks(p.local).map{it.toTrack()}
+                                    else remote.getFullPlaylistData(p.id,"vistas").lastOrNull()?.data?.tracks.orEmpty()
+                                }catch(e:CancellationException){throw e}catch(e:Exception){emptyList()}
+                                if(batch.isEmpty())failures++ else all.addAll(batch)
+                            }
+                            tracks=all;skip=emptySet();filter="";maxMinutes="";name=picks.first().title;details=all.isNotEmpty()
+                            message=if(failures>0)"$failures listas vacías o inaccesibles" else ""
+                        }
+                    }){Text("Revisar selección · "+selected.size)}
+                }else{
+                    val total=chosen.sumOf{it.durationSeconds?.toLong()?:0L}
+                    Text("${chosen.size} de ${tracks.size} temas · "+time8(total)+if(chosen.any{it.durationSeconds==null})" o más" else "")
+                    LazyColumn(Modifier.weight(1f)){
+                        item{
+                            OutlinedTextField(name,{name=it},Modifier.fillMaxWidth(),label={Text("Nombre de la lista nueva")},singleLine=true)
+                            OutlinedTextField(maxMinutes,{maxMinutes=it.filter{c->c.isDigit()}.take(5)},label={Text("Máximo en minutos · opcional")},singleLine=true)
+                            LunavelSwitch("Evitar repetidos por ID",unique){unique=it}
+                            OutlinedTextField(filter,{filter=it},Modifier.fillMaxWidth(),label={Text("Buscar tema o artista")},singleLine=true)
+                            Row{
+                                TextButton(onClick={skip=skip-visible.toSet()}){Text("Incluir visibles")}
+                                TextButton(onClick={skip=skip+visible}){Text("Excluir visibles")}
+                            }
+                            Text("El máximo se aplica en orden y omite duraciones desconocidas. La búsqueda solo cambia lo visible.",style=MaterialTheme.typography.bodySmall)
+                        }
+                        items(visible){i->
+                            val t=tracks[i]
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                Checkbox(checked=i !in skip && t.isAvailable,enabled=t.isAvailable&&!busy,onCheckedChange={skip=if(it)skip-i else skip+i})
+                                Column(Modifier.weight(1f)){Text(t.title);Text(t.label8()+" · "+(t.duration?:"—"),style=MaterialTheme.typography.bodySmall)}
+                            }
+                        }
+                    }
+                    Row{
+                        Button(enabled=!busy&&chosen.isNotEmpty()&&name.isNotBlank(),modifier=Modifier.weight(1f),onClick={
+                            val batch=chosen
+                            work{
+                                val id=local.createLocalPlaylist(name.trim())
+                                var saved=0
+                                batch.forEachIndexed{i,t->
+                                    message="Guardando ${i+1} de ${batch.size}"
+                                    if(local.addTrackToLocalPlaylist(id,t.toSongEntity(),"OK","OK","Error").lastOrNull() is LocalResource.Success)saved++
+                                }
+                                message="Lista nueva · $saved de ${batch.size} guardados"
+                            }
+                        }){Text("Guardar")}
+                        Button(enabled=!busy&&chosen.isNotEmpty(),modifier=Modifier.weight(1f),onClick={work{handler.addToQueue(chosen);dj()}}){Text("Cola DJ")}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun DjMonitor(handler:MediaPlayerHandler){
+    val song by handler.nowPlayingState.collectAsStateWithLifecycle()
+    val queue by handler.queueData.collectAsStateWithLifecycle()
+    val levels by LunavelAudioLevels.levels.collectAsStateWithLifecycle()
+    val decks by LunavelMixState.decks.collectAsStateWithLifecycle()
+    val state by handler.controlState.collectAsStateWithLifecycle()
+    val scope=rememberCoroutineScope()
+    val id=song.mediaItem.mediaId
+    var cue by remember(id){mutableStateOf(-1L)}
+    var end by remember(id){mutableStateOf(-1L)}
+    var pos by remember(id){mutableStateOf(0L)}
+    LaunchedEffect(id,decks.active,state.isPlaying){
+        if(decks.active)end=-1L
+        while(true){
+            pos=handler.player.currentPosition.coerceAtLeast(0L)
+            if(state.isPlaying && !decks.active && cue>=0 && end>cue && pos>=end) handler.player.seekTo(cue)
+            delay(if(end>cue && cue>=0)40L else 300L)
+        }
+    }
+    val next=queue?.data?.listTracks?.getOrNull(handler.player.currentMediaItemIndex+1)
+    val violet=androidx.compose.ui.graphics.Color(0xFFC8ADFF)
+    val cyan=androidx.compose.ui.graphics.Color(0xFF69EFDF)
+    Card(colors=CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF141526))){
+        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            Text("A   "+decks.outgoing.ifBlank{song.mediaItem.metadata.title?:"Sin pista"},color=violet,maxLines=2)
+            Text("B   "+decks.incoming.ifBlank{next?.title?:"Sin pista siguiente"},color=cyan,maxLines=2)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(48.dp)){
+                val bands=if(levels.spectrum.isEmpty())listOf(levels.left,levels.right)else levels.spectrum
+                val w=size.width/bands.size
+                bands.forEachIndexed{i,v->
+                    val h=if(state.isPlaying)size.height*v.coerceIn(0f,1f) else 0f
+                    drawRect(if(i<bands.size/2)violet else cyan,androidx.compose.ui.geometry.Offset(i*w,size.height-h),androidx.compose.ui.geometry.Size(w*.8f,h))
+                }
+            }
+            Text(time8(pos/1000)+" · "+(levels.bpm?.let{"≈ $it BPM"}?:"Sin tempo"),color=cyan)
+        }
+    }
+    fun send(e:com.simohypers.limusic.domain.mediaservice.handler.PlayerEvent){scope.launch{handler.onPlayerEvent(e)}}
+    Row{
+        TextButton(onClick={send(com.simohypers.limusic.domain.mediaservice.handler.PlayerEvent.PlayPause)}){Text(if(state.isPlaying)"Pausa" else "Reproducir")}
+        TextButton(onClick={send(com.simohypers.limusic.domain.mediaservice.handler.PlayerEvent.Next)},enabled=!decks.active){Text("Siguiente")}
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState())){
+        TextButton(onClick={cue=pos;end=-1},enabled=!decks.active&&id.isNotBlank()){Text("Marcar")}
+        TextButton(onClick={handler.player.seekTo(cue)},enabled=cue>=0&&!decks.active){Text("Ir a CUE")}
+        TextButton(onClick={end=if(end>cue)-1L else pos},enabled=!decks.active&&cue>=0&&(end>cue||pos-cue>=1000)){Text(if(end>cue)"Salir del bucle" else "Cerrar bucle")}
+    }
+    if(cue>=0)Text("CUE · "+time8(cue/1000)+if(end>cue)" → "+time8(end/1000) else "")
 }

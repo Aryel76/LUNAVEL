@@ -35,7 +35,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.arielmoon.lunavel.audio71"
+        applicationId = "com.arielmoon.lunavel.music80"
         minSdk = 26
         targetSdk = 36
         versionName =
