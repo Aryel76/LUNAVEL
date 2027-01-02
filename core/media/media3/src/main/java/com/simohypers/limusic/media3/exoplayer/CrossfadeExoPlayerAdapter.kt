@@ -2583,14 +2583,14 @@ internal class CrossfadeExoPlayerAdapter(
         val id=playlist.getOrNull(next)?.mediaId ?: return false
         val incoming=precachedPlayers[id]?.player?.takeIf { it.playerError==null && it.playbackState==Player.STATE_READY } ?: return false
         precachedPlayers.remove(id)
-        startCrossfade(next,incoming,minOf(remaining,15000L),true)
+        startCrossfade(next,incoming,minOf(remaining,30000L),true)
         return true
     }
     override fun setLunavelManualMix(position:Float) {
         if(lunavelManual && isCrossfading) manualProgress=position.coerceIn(0f,1f)
     }
     override fun finishLunavelManualMix() {
-        if(lunavelManual && isCrossfading) { crossfadeJob?.cancel();finishFade() }
+        if(lunavelManual && isCrossfading) { manualProgress=1f }
     }
     private fun startCrossfade(
         nextIndex: Int,
@@ -2634,6 +2634,7 @@ internal class CrossfadeExoPlayerAdapter(
         crossfadeJob =
             coroutineScope.launch {
                 val steps = (fade / FADE_STEP_MS).coerceAtLeast(1L)
+                var smooth=0f
                 for (step in 1..steps) {
                     delay(FADE_STEP_MS)
                     // Linear, not desktop's equal power (cos/sin): that held the old song within 3 dB
@@ -2641,7 +2642,8 @@ internal class CrossfadeExoPlayerAdapter(
                     // Linear lets it audibly fade from the start, for a ~3 dB dip mid-way.
                     val elapsed=step.toFloat()/steps
                     // A manual mix cannot leave the outgoing deck running after its audio ends.
-                    val t=if(manual) maxOf(manualProgress,((elapsed-.78f)/.22f).coerceIn(0f,1f)) else elapsed
+                    smooth+=(manualProgress-smooth).coerceIn(-.18f,.18f)
+                    val t=if(manual) maxOf(smooth,((elapsed-.85f)/.15f).coerceIn(0f,1f)) else elapsed
                     val a=if(equalPowerMix) kotlin.math.cos(t*kotlin.math.PI/2).toFloat() else 1f-t
                     val b=if(equalPowerMix) kotlin.math.sin(t*kotlin.math.PI/2).toFloat() else t
                     outgoing.volume = internalVolume*a

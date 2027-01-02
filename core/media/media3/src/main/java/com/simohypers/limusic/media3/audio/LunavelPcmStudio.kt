@@ -9,6 +9,13 @@ import kotlin.math.*
 /** PCM16 stereo DSP; spectrum via windowed Goertzel bands, tempo from onset envelope autocorrelation. */
 internal class LunavelPcmStudio {
     private val window=DoubleArray(1024){ i -> .5-.5*cos(2*PI*i/1023) }
+    private val envelopes=DoubleArray(3)
+    private fun bandGain(index:Int,peak:Double,threshold:Double,attack:Double,release:Double):Double{
+        val old=envelopes[index]
+        val env=old+(peak-old)*(if(peak>old)attack else release)
+        envelopes[index]=env
+        return if(env<=threshold)1.0 else .55+.45*threshold/env
+    }
     private var limiterGain=1.0
     private var levelPower=0.0
     private var normalGain=1.0
@@ -38,6 +45,7 @@ internal class LunavelPcmStudio {
     private var peakL=0f
     private var peakR=0f
     fun clear() {
+        envelopes.fill(0.0);ring.fill(0.0)
         vocalLow=0.0;vocalHigh=0.0;dynamics=1.0;limiterGain=1.0;levelPower=0.0;normalGain=1.0;normalFrames=0;rollL=0.0;rollR=0.0;lowL=0.0;lowR=0.0;cursor=0;count=0;frame=0;energy=0.0;previous=0.0;bpm=null;nextEstimate=0
         ringPos=0;ringCount=0;lastReport=0;peakL=0f;peakR=0f
         analysisRate=0;analysisChannels=0
@@ -53,6 +61,7 @@ internal class LunavelPcmStudio {
         val stereo=channels==2
         val effect=stereo && !settings.bypass && settings!=flat
         val normalize=settings.normalize && effect
+        if(!settings.adaptive || !effect)envelopes.fill(0.0)
         if(!effect) { rollL=0.0;rollR=0.0;lowL=0.0;lowR=0.0;vocalLow=0.0;vocalHigh=0.0;dynamics=1.0;limiterGain=1.0 }
         val highAlpha=1-exp(-2*PI*3600/rate)
         val lowAlpha=1-exp(-2*PI*350/rate)
@@ -91,12 +100,21 @@ internal class LunavelPcmStudio {
             if(effect) {
                 lowL+=alpha*(l-lowL); lowR+=alpha*(r-lowR)
                 rollL+=airAlpha*(l-rollL);rollR+=airAlpha*(r-rollR)
-                l+=lowL*boost+(l-rollL)*air
-                r+=lowR*boost+(r-rollR)*air
+                if(settings.adaptive){
+                    val bass=bandGain(0,max(abs(lowL),abs(lowR)),.42,attack,recover)
+                    val body=bandGain(1,max(abs(rollL-lowL),abs(rollR-lowR)),.58,attack,recover)
+                    val top=bandGain(2,max(abs(l-rollL),abs(r-rollR)),.32,attack,recover)
+                    val lowGain=bass*(1+boost/(1+envelopes[0]*3))
+                    l=lowL*lowGain+(rollL-lowL)*body+(l-rollL)*top*(1+air)
+                    r=lowR*lowGain+(rollR-lowR)*body+(r-rollR)*top*(1+air)
+                }else{
+                    l+=lowL*boost+(l-rollL)*air
+                    r+=lowR*boost+(r-rollR)*air
+                }
                 val center=(l+r)/2
                 vocalLow+=lowAlpha*(center-vocalLow)
                 vocalHigh+=highAlpha*(center-vocalHigh)
-                val mid=center+(vocalHigh-vocalLow)*settings.presence;val side=(l-r)/2*settings.width
+                val mid=center+(vocalHigh-vocalLow)*(if(settings.karaoke)-.92f else settings.presence);val side=(l-r)/2*settings.width
                 l=(mid+side)*leftGain
                 r=(mid-side)*rightGain
                 val inputPeak=max(abs(l),abs(r))
@@ -140,7 +158,7 @@ internal class LunavelPcmStudio {
                     ((20*log10(max(1e-6,amp))+72)/72).coerceIn(0.0,1.0).toFloat()
                 }
             }
-            LunavelAudioLevels.publish(peakL,peakR,bands,if(economy)null else bpm)
+            LunavelAudioLevels.publish(peakL,peakR,bands,if(economy)null else bpm,if(economy) emptyList() else List(128){ring[(ringPos+it*8)%ring.size].toFloat()})
             peakL=0f;peakR=0f
         }
     }

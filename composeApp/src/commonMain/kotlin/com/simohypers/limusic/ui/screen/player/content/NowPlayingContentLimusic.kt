@@ -1156,12 +1156,23 @@ private fun LunavelPartyView(state:NowPlayingContentState,actions:NowPlayingCont
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick=onClose){Text("Volver")}
             Text("LUNAVEL PARTY",color=Color.White,modifier=Modifier.weight(1f),maxLines=1)
-            TextButton(onClick={mode=(mode+1)%3}){Text(when(mode){0->"Barras";1->"Espectro";else->"Círculo"})}
+            TextButton(onClick={mode=(mode+1)%5}){Text(listOf("Círculo","Estéreo","Espectro","Onda","Partículas")[mode])}
         }
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val r=size.minDimension*.35f
-                if(mode==0) {
+                if(mode==3){
+                    val wave=level.wave
+                    if(playing)for(i in 1 until wave.size){
+                        val dx=size.width/(wave.size-1)
+                        drawLine(accent,Offset((i-1)*dx,center.y-wave[i-1]*size.height*.46f),Offset(i*dx,center.y-wave[i]*size.height*.46f),3f)
+                    }
+                }else if(mode==4){
+                    repeat(96){i->
+                        val v=if(playing)level.spectrum.getOrNull(i%9)?:left else 0f
+                        rotate(i*137.5f){drawCircle(if(i%2==0)accent else Color(0xFF67D8E8),r*(.008f+v*.03f),Offset(center.x,center.y-r*(.1f+v)*(1+i%13)/13))}
+                    }
+                }else if(mode==0) {
                     drawCircle(accent.copy(alpha=.22f),r*(1f+left*.3f),style=Stroke(18.dp.toPx()))
                     drawCircle(Color(0xFF67D8E8).copy(alpha=.6f),r*(.95f+right*.25f),style=Stroke(4.dp.toPx()))
                     for(i in 0..35) rotate(i*10f) {
@@ -1184,6 +1195,7 @@ private fun LunavelPartyView(state:NowPlayingContentState,actions:NowPlayingCont
                     }
                 }
             }
+            if((mode==2||mode==3) && level.wave.isEmpty())Text("Sin muestras · revisá el ahorro de batería",color=Color.White)
             if(mode==0) AsyncImage(model=state.screenData.thumbnailURL,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxWidth(.38f).aspectRatio(1f).clip(CircleShape))
         }
         Text(state.screenData.nowPlayingTitle,color=Color.White,fontSize=20.sp,maxLines=1)

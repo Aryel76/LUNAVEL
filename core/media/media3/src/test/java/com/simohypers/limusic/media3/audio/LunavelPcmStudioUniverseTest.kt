@@ -75,4 +75,21 @@ class LunavelPcmStudioUniverseTest {
         LunavelPcmStudio().process(pcm,48000,2)
         assertTrue(pcm.getShort(pcm.limit()-4).toInt()>3900)
     }
+
+    @Test fun extendedSettingsRoundTrip(){
+        val s=LunavelSoundSettings.MUSIC.copy(karaoke=true)
+        assertTrue(s.adaptive)
+        assertEquals(s,LunavelSoundSettings.parse(s.encode()))
+    }
+    @Test fun centerReduction(){
+        val pcm=signal()
+        repeat(pcm.limit()/4){i->
+            val v=(8000*kotlin.math.sin(2*Math.PI*i/48)).toInt().toShort()
+            pcm.putShort(4*i,v);pcm.putShort(4*i+2,v)
+        }
+        LunavelAudioLevels.configure(LunavelSoundSettings(karaoke=true))
+        LunavelPcmStudio().process(pcm,48000,2)
+        assertTrue(abs(pcm.getShort(4*4764).toInt())<5000)
+        assertEquals(128,LunavelAudioLevels.levels.value.wave.size)
+    }
 }

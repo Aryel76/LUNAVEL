@@ -62,7 +62,7 @@ fun LunavelIntelligenceCard(navController: NavController) {
             }
             Image(painterResource(cassy),contentDescription="Cassy",modifier=Modifier.size(52.dp))
             Column(Modifier.weight(1f)) {
-                Text("LUNAVEL · 8.0",style=MaterialTheme.typography.titleMedium)
+                Text("LUNAVEL · 9.0",style=MaterialTheme.typography.titleMedium)
                 Text("Cassy · Tu universo musical",style=MaterialTheme.typography.bodySmall)
             }
         }
@@ -114,7 +114,7 @@ fun LunavelMixDialog(onClose: () -> Unit) {
                 OutlinedButton(onClick={feedback=if(handler.player.startLunavelManualMix())"Mezcla iniciada" else "Esperá a que la siguiente pista esté preparada."},enabled=!decks.active,modifier=Modifier.weight(1f)){Text("Mezclar")}
                 OutlinedButton(onClick={handler.player.finishLunavelManualMix()},enabled=decks.active&&decks.manual,modifier=Modifier.weight(1f)){Text("Finalizar")}
             }
-            Text("Mezcla manual acotada a 15 s, sin beatmatching.",style=MaterialTheme.typography.bodySmall)
+            Text("Hasta 30 s de mezcla manual. El cierre es automático al final del intervalo.",style=MaterialTheme.typography.bodySmall)
             if(feedback.isNotBlank()) Text(feedback)
             LunavelSwitch("Curva de potencia constante",curve=="equal_power"){scope.launch{store.putString(LunavelMixState.CURVE_KEY,if(it)"equal_power" else "linear")}}
             LunavelSwitch("Ahorro de batería",economy=="true"){scope.launch{store.putString(LunavelMixState.ECONOMY_KEY,it.toString())}}
@@ -260,15 +260,15 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
             finally{busy=false}
         }
     }
-    val chosen=remember(tracks,skip,unique,maxMinutes){
-        var left=(maxMinutes.toIntOrNull()?.toLong()?:100000000L)*60
-        val seen=hashSetOf<String>()
-        tracks.filterIndexed{i,t->
-            val seconds=t.durationSeconds?:0
-            if(i in skip || !t.isAvailable || (maxMinutes.isNotEmpty() && seconds<=0) || seconds>left || (unique && !seen.add(t.videoId)))false
-            else{left-=seconds.coerceAtLeast(0);true}
-        }
+    val liveQueue by handler.queueData.collectAsStateWithLifecycle()
+    var alternate by remember{mutableStateOf(false)}
+    var avoidQueue by remember{mutableStateOf(false)}
+    val input=remember(tracks){tracks.map{SessionItem(it.videoId,norm8(it.artists?.firstOrNull()?.name.orEmpty()),it.durationSeconds?:0,it.isAvailable)}}
+    val planned=remember(input,skip,unique,maxMinutes,alternate,avoidQueue,liveQueue){
+        planSession(input,skip,unique,maxMinutes.toIntOrNull(),alternate,if(avoidQueue)liveQueue?.data?.listTracks.orEmpty().map{it.videoId}.toSet() else emptySet())
     }
+    val chosen=remember(tracks,planned){planned.map{tracks[it]}}
+    val positions=remember(planned){planned.withIndex().associate{it.value to it.index+1}}
     val visible=remember(tracks,filter){tracks.indices.filter{i->norm8(tracks[i].title+" "+tracks[i].label8()).contains(norm8(filter))}}
     val rows=remember(results,creator,minCount,order){
         fun count(c:Collection8)=c.count.filter{it.isDigit()}.toIntOrNull()?:0
@@ -368,6 +368,9 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
                         item{
                             OutlinedTextField(name,{name=it},Modifier.fillMaxWidth(),label={Text("Nombre de la lista nueva")},singleLine=true)
                             OutlinedTextField(maxMinutes,{maxMinutes=it.filter{c->c.isDigit()}.take(5)},label={Text("Máximo en minutos · opcional")},singleLine=true)
+                            OutlinedButton(onClick={alternate=true;unique=true;avoidQueue=true;message="Cassy · orden por rondas de artistas, sin repetir identificadores ni la cola actual"}){Text("Cassy · preparar fiesta")}
+                            LunavelSwitch("Alternar artistas",alternate){alternate=it}
+                            LunavelSwitch("Excluir temas en cola",avoidQueue){avoidQueue=it}
                             LunavelSwitch("Evitar repetidos por ID",unique){unique=it}
                             OutlinedTextField(filter,{filter=it},Modifier.fillMaxWidth(),label={Text("Buscar tema o artista")},singleLine=true)
                             Row{
@@ -380,7 +383,7 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
                             val t=tracks[i]
                             Row(verticalAlignment=Alignment.CenterVertically){
                                 Checkbox(checked=i !in skip && t.isAvailable,enabled=t.isAvailable&&!busy,onCheckedChange={skip=if(it)skip-i else skip+i})
-                                Column(Modifier.weight(1f)){Text(t.title);Text(t.label8()+" · "+(t.duration?:"—"),style=MaterialTheme.typography.bodySmall)}
+                                Column(Modifier.weight(1f)){Text((positions[i]?.let{"$it · "} ?: "Fuera · ")+t.title);Text(t.label8()+" · "+(t.duration?:"—"),style=MaterialTheme.typography.bodySmall)}
                             }
                         }
                     }
@@ -413,6 +416,9 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
     val state by handler.controlState.collectAsStateWithLifecycle()
     val scope=rememberCoroutineScope()
     val id=song.mediaItem.mediaId
+    val prefs=koinInject<DataStoreManager>()
+    val markerKey="lunavel_cue9_"+id
+    val marks by remember(id){prefs.getString(markerKey)}.collectAsStateWithLifecycle(initialValue=null)
     var cue by remember(id){mutableStateOf(-1L)}
     var end by remember(id){mutableStateOf(-1L)}
     var pos by remember(id){mutableStateOf(0L)}
@@ -451,6 +457,17 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
         TextButton(onClick={cue=pos;end=-1},enabled=!decks.active&&id.isNotBlank()){Text("Marcar")}
         TextButton(onClick={handler.player.seekTo(cue)},enabled=cue>=0&&!decks.active){Text("Ir a CUE")}
         TextButton(onClick={end=if(end>cue)-1L else pos},enabled=!decks.active&&cue>=0&&(end>cue||pos-cue>=1000)){Text(if(end>cue)"Salir del bucle" else "Cerrar bucle")}
+    }
+    val slots=List(3){marks.orEmpty().split(",").getOrNull(it)?.toLongOrNull()?:-1L}
+    if(id.isNotBlank()&&!decks.active){
+        Text("Marcas guardadas · tocá para fijar o saltar")
+        Row(Modifier.horizontalScroll(rememberScrollState())){
+            slots.forEachIndexed{i,v->
+                fun setSlot(n:Long){scope.launch{prefs.putString(markerKey,slots.mapIndexed{idx,s->if(i==idx)n else s}.joinToString(","))}}
+                OutlinedButton(onClick={if(v<0)setSlot(handler.player.currentPosition.coerceAtLeast(0L)) else {end=-1;handler.player.seekTo(v)}}){Text(if(v<0)"CUE ${i+1}" else time8(v/1000))}
+                if(v>=0)TextButton(onClick={setSlot(-1L)}){Text("Borrar")}
+            }
+        }
     }
     if(cue>=0)Text("CUE · "+time8(cue/1000)+if(end>cue)" → "+time8(end/1000) else "")
 }

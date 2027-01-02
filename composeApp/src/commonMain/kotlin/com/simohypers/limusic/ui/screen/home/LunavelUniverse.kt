@@ -90,6 +90,9 @@ fun LunavelAudioTools(close:()->Unit) {
                             AudioDb("Graves",sound.bassDb,0f..6f){save(sound.copy(bassDb=it,bypass=false))}
                             AudioDb("Agudos",sound.trebleDb,-4f..4f){save(sound.copy(trebleDb=it,bypass=false))}
                             AudioToggle("Nivel automático",sound.normalize){save(sound.copy(normalize=it))}
+                            AudioToggle("Graves dinámicos y compresión de 3 bandas",sound.adaptive){save(sound.copy(adaptive=it,bypass=false))}
+                            AudioToggle("Karaoke · reducir centro vocal",sound.karaoke){save(sound.copy(karaoke=it,bypass=false))}
+                            if(sound.karaoke)Text("También atenúa instrumentos centrados. El resultado depende de la mezcla.")
                             AudioToggle("Compresor",sound.compressor){save(sound.copy(compressor=it))}
                             Text("El ajuste actúa en audio PCM estéreo del teléfono. El ecualizador es independiente.",style=MaterialTheme.typography.bodySmall)
                             val enabled by remember{store.equalizerEnabled}.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
