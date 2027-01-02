@@ -66,16 +66,46 @@ fun LunavelIntelligenceCard(navController: NavController) {
                 Text("Cassy · Tu universo musical",style=MaterialTheme.typography.bodySmall)
             }
         }
-        Button(onClick={page="lists"},modifier=Modifier.fillMaxWidth()){Text("Explorar listas")}
-        OutlinedButton(onClick={page="audio"},modifier=Modifier.fillMaxWidth()){Text("Sonido · Biblioteca · Descargas")}
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick={page="mix"},modifier=Modifier.weight(1f)) { Text("DJ · Mezcla") }
-            OutlinedButton(onClick={page="smart"},modifier=Modifier.weight(1f)) { Text("Listas Smart") }
+        Spacer(Modifier.height(10.dp))
+        val sections=listOf("lists" to "Listas","mix" to "DJ","audio" to "Sonido","library" to "Biblioteca","downloads" to "Descargas","radio" to "Radio")
+        sections.chunked(2).forEach { pair->
+            Row(Modifier.fillMaxWidth().padding(vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                pair.forEach{(id,label)->
+                    FilledTonalButton(onClick={page=id},modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=MaterialTheme.shapes.medium,contentPadding=PaddingValues(6.dp)){
+                        Text(label,style=MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
         }
-        OutlinedButton(onClick={page="radio"},modifier=Modifier.fillMaxWidth()){Text("Radio mundial · AM / FM online")}
     }
-    if(page=="lists") ListExplorer({page=""},{page="mix"})
-    if(page=="audio") LunavelAudioTools {page=""}
+    if(page=="lists"){
+        val files=LocalUniverseFiles.current
+        val library=koinInject<LocalPlaylistRepository>()
+        val lists by remember{library.getAllLocalPlaylists()}.collectAsStateWithLifecycle(initialValue=emptyList())
+        AlertDialog(onDismissRequest={page=""},title={Text("Listas")},text={
+            LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                item{
+                    Button(onClick={page="explore"},modifier=Modifier.fillMaxWidth()){Text("Explorar y combinar")}
+                    OutlinedButton(onClick={page="smart"},modifier=Modifier.fillMaxWidth()){Text("Crear lista inteligente")}
+                }
+                if(files!=null)item{
+                    Text("Archivos M3U8",style=MaterialTheme.typography.titleSmall)
+                    TextButton(onClick=files.importList){Text("Importar desde la biblioteca")}
+                    TextButton(onClick=files.export){Text("Exportar cola actual")}
+                }
+                item{Text("Mis listas · "+lists.size,style=MaterialTheme.typography.titleMedium)}
+                items(lists){list->
+                    TextButton(onClick={page="";navController.navigate(LocalPlaylistDestination(list.id))}){
+                        Text(list.title+" · "+list.tracks.orEmpty().size)
+                    }
+                }
+            }
+        },confirmButton={TextButton(onClick={page=""}){Text("Cerrar")}})
+    }
+    if(page=="explore") ListExplorer({page="lists"},{page="mix"})
+    if(page=="audio") LunavelAudioTools(0){page=""}
+    if(page=="library") LunavelAudioTools(1){page=""}
+    if(page=="downloads") LunavelAudioTools(2){page=""}
     if(page=="radio") LunavelRadioDialog {page=""}
     if(page=="mix") LunavelMixDialog { page="" }
     if(page=="smart") LunavelSmartPlaylistDialog(navController) { page="" }
@@ -88,27 +118,22 @@ fun LunavelMixDialog(onClose: () -> Unit) {
     val handler = koinInject<MediaPlayerHandler>()
     val decks by LunavelMixState.decks.collectAsStateWithLifecycle()
     val curve by store.getString(LunavelMixState.CURVE_KEY).collectAsStateWithLifecycle(initialValue=null)
-    val economy by store.getString(LunavelMixState.ECONOMY_KEY).collectAsStateWithLifecycle(initialValue=null)
-    val outputs by handler.player.audioOutputs.collectAsStateWithLifecycle()
-    val output=outputs.firstOrNull{it.isActive}
     var feedback by remember {mutableStateOf("")}
     val crossfade by store.crossfadeEnabled.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
     val duration by store.crossfadeDuration.collectAsStateWithLifecycle(initialValue=5000)
     val normalize by store.normalizeVolume.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
     val endless by store.endlessQueue.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
-    val eq by store.equalizerEnabled.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
-    var showEq by remember { mutableStateOf(false) }
-    val levels by LunavelAudioLevels.levels.collectAsStateWithLifecycle()
-    val sound by LunavelAudioLevels.settings.collectAsStateWithLifecycle()
-    val autoProfile by store.getString("lunavel_auto_profiles").collectAsStateWithLifecycle(initialValue=null)
-    fun saveSound(next:LunavelSoundSettings) {
-        val key=if(autoProfile=="true" && output!=null) LunavelMixState.profileKey(output.kind.name+"_"+output.name) else LunavelSoundSettings.KEY
-        LunavelAudioLevels.configure(next)
-        scope.launch { store.putString(key,next.encode()) }
-    }
-    AlertDialog(onDismissRequest=onClose,title={Text("LUNAVEL · DJ · Mezcla")},text={
+    AlertDialog(onDismissRequest=onClose,title={Text("DJ · Mezcla")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            DjMonitor(handler)
+            var djTab by remember{mutableStateOf(0)}
+            Row(Modifier.horizontalScroll(rememberScrollState())){
+                listOf("Mezcla","Marcas y bucle","Automático").forEachIndexed{i,label->
+                    FilterChip(selected=djTab==i,onClick={djTab=i},label={Text(label)})
+                    Spacer(Modifier.width(5.dp))
+                }
+            }
+            DjMonitor(handler,djTab)
+            if(djTab==0){
             Slider(value=decks.progress,onValueChange={handler.player.setLunavelManualMix(it)},enabled=decks.active&&decks.manual)
             Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 OutlinedButton(onClick={feedback=if(handler.player.startLunavelManualMix())"Mezcla iniciada" else "Esperá a que la siguiente pista esté preparada."},enabled=!decks.active,modifier=Modifier.weight(1f)){Text("Mezclar")}
@@ -116,40 +141,16 @@ fun LunavelMixDialog(onClose: () -> Unit) {
             }
             Text("Hasta 30 s de mezcla manual. El cierre es automático al final del intervalo.",style=MaterialTheme.typography.bodySmall)
             if(feedback.isNotBlank()) Text(feedback)
+            }
+            if(djTab==2){
+            Text("Transición automática",style=MaterialTheme.typography.titleMedium)
             LunavelSwitch("Curva de potencia constante",curve=="equal_power"){scope.launch{store.putString(LunavelMixState.CURVE_KEY,if(it)"equal_power" else "linear")}}
-            LunavelSwitch("Ahorro de batería",economy=="true"){scope.launch{store.putString(LunavelMixState.ECONOMY_KEY,it.toString())}}
             Button(onClick={scope.launch { store.setCrossfadeDuration(8000);store.setCrossfadeEnabled(true);store.setNormalizeVolume(true);store.setEndlessQueue(true) }},modifier=Modifier.fillMaxWidth()) { Text("Activar modo Fiesta") }
             LunavelSwitch("Fundido entre canciones",crossfade==DataStoreManager.TRUE) { scope.launch { store.setCrossfadeEnabled(it) } }
             Text("Duración: ${duration/1000} segundos")
             Slider(value=duration.coerceIn(1000,10000).toFloat(),onValueChange={v->scope.launch{store.setCrossfadeDuration((v/1000).toInt().coerceIn(1,10)*1000)}},valueRange=1000f..10000f,steps=8)
             LunavelSwitch("Normalizar volumen",normalize==DataStoreManager.TRUE) { scope.launch{store.setNormalizeVolume(it)} }
             LunavelSwitch("Cola continua",endless==DataStoreManager.TRUE) { scope.launch{store.setEndlessQueue(it)} }
-            LunavelSwitch("Ecualizador integrado",eq==DataStoreManager.TRUE) { scope.launch{store.setEqualizerType(DataStoreManager.EQUALIZER_TYPE_BUILT_IN);store.setEqualizerEnabled(it)} }
-            OutlinedButton(onClick={showEq=!showEq}) { Text(if(showEq) "Ocultar ecualizador" else "Sound Studio") }
-            if(showEq) {
-                LunavelSwitch("Omitir efectos PCM",sound.bypass){ saveSound(sound.copy(bypass=it)) }
-                LunavelSwitch("Compresor estéreo",sound.compressor){ saveSound(sound.copy(compressor=it)) }
-                LunavelSwitch("Modo noche",sound.night){ saveSound(sound.copy(night=it)) }
-                Text("Presencia vocal · "+(100*sound.presence).toInt()+"%")
-                Slider(value=sound.presence,onValueChange={saveSound(sound.copy(presence=it))})
-                Text("Balance estéreo")
-                Slider(value=sound.balance,onValueChange={saveSound(sound.copy(balance=it))},valueRange=-1f..1f)
-                OutlinedButton(onClick={saveSound(sound.copy(normalize=!sound.normalize))}) { Text(if(sound.normalize) "Volumen uniforme: activado" else "Volumen uniforme: desactivado") }
-                Text("Graves: "+sound.bassDb.toInt()+" dB")
-                Slider(value=sound.bassDb,onValueChange={saveSound(sound.copy(bassDb=it))},valueRange=0f..6f,steps=5)
-                Text("Amplitud estéreo: "+(sound.width*100).toInt()+"%")
-                Slider(value=sound.width,onValueChange={saveSound(sound.copy(width=it))},valueRange=0f..1.5f)
-                Text("Efectos para PCM estéreo local. No se aplican al audio remoto.",style=MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick={saveSound(LunavelSoundSettings())}){Text("Restablecer sonido")}
-                Text("Salida: "+(output?.name ?: "Predeterminada"),style=MaterialTheme.typography.bodySmall)
-                if(output!=null) {
-                    val key=LunavelMixState.profileKey(output.kind.name+"_"+output.name)
-                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                        OutlinedButton(onClick={scope.launch{store.putString(key,sound.encode());feedback="Perfil guardado para "+output.name}},modifier=Modifier.weight(1f)){Text("Guardar perfil")}
-                        OutlinedButton(onClick={scope.launch{val raw=store.getString(key).first();if(raw==null)feedback="No hay perfil guardado" else {saveSound(LunavelSoundSettings.parse(raw));feedback="Perfil aplicado"}}},modifier=Modifier.weight(1f)){Text("Aplicar perfil")}
-                    }
-                }
-                EqualizerSection()
             }
         }
     },confirmButton={TextButton(onClick=onClose){Text("Cerrar")}})
@@ -247,6 +248,7 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
     var order by remember{mutableStateOf(0)}
     var unique by remember{mutableStateOf(true)}
     var details by remember{mutableStateOf(false)}
+    var filtersOpen by remember{mutableStateOf(false)}
     var showHistory by remember{mutableStateOf(false)}
     var maxMinutes by remember{mutableStateOf("")}
     var creator by remember{mutableStateOf("")}
@@ -325,7 +327,8 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
                                 history.forEach{s->TextButton(onClick={q=s;tags=emptySet();showHistory=false}){Text(s)}}
                                 TextButton(onClick={scope.launch{store.putString("list_history8","")}}){Text("Borrar historial")}
                             }
-                            Row{
+                            TextButton(onClick={filtersOpen=!filtersOpen}){Text(if(filtersOpen)"Ocultar filtros" else "Creador y cantidad de temas")}
+                            if(filtersOpen)Row{
                                 OutlinedTextField(creator,{creator=it},Modifier.weight(1f),label={Text("Creador")},singleLine=true)
                                 OutlinedTextField(minCount,{minCount=it.filter{c->c.isDigit()}.take(6)},Modifier.weight(1f),label={Text("Mín. temas")},singleLine=true)
                             }
@@ -408,7 +411,7 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
     }
 }
 
-@Composable private fun DjMonitor(handler:MediaPlayerHandler){
+@Composable private fun DjMonitor(handler:MediaPlayerHandler,djTab:Int){
     val song by handler.nowPlayingState.collectAsStateWithLifecycle()
     val queue by handler.queueData.collectAsStateWithLifecycle()
     val levels by LunavelAudioLevels.levels.collectAsStateWithLifecycle()
@@ -453,6 +456,7 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
         TextButton(onClick={send(com.simohypers.limusic.domain.mediaservice.handler.PlayerEvent.PlayPause)}){Text(if(state.isPlaying)"Pausa" else "Reproducir")}
         TextButton(onClick={send(com.simohypers.limusic.domain.mediaservice.handler.PlayerEvent.Next)},enabled=!decks.active){Text("Siguiente")}
     }
+    if(djTab!=1)return
     Row(Modifier.horizontalScroll(rememberScrollState())){
         TextButton(onClick={cue=pos;end=-1},enabled=!decks.active&&id.isNotBlank()){Text("Marcar")}
         TextButton(onClick={handler.player.seekTo(cue)},enabled=cue>=0&&!decks.active){Text("Ir a CUE")}

@@ -48,7 +48,7 @@ data class UniverseFiles(val export:()->Unit,val importList:()->Unit)
 val LocalUniverseFiles=staticCompositionLocalOf<UniverseFiles?> { null }
 
 @Composable
-fun LunavelAudioTools(close:()->Unit) {
+fun LunavelAudioTools(tab:Int=0,close:()->Unit) {
     val handler=koinInject<MediaPlayerHandler>()
     val store=koinInject<DataStoreManager>()
     val files=LocalUniverseFiles.current
@@ -62,14 +62,9 @@ fun LunavelAudioTools(close:()->Unit) {
         LunavelAudioLevels.configure(value)
         scope.launch {store.putString(profileKey,value.encode())}
     }
-    var tab by remember {mutableStateOf(0)}
+    var feedback by remember{mutableStateOf("")}
     AlertDialog(onDismissRequest=close,title={Text(listOf("Sonido","Biblioteca","Descargas")[tab])},text={
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                listOf("Audio","Buscar","Descargas").forEachIndexed{i,n->
-                    TextButton(onClick={tab=i},contentPadding=PaddingValues(3.dp)){Text(n)}
-                }
-            }
             key(tab) {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     when(tab){
@@ -86,28 +81,65 @@ fun LunavelAudioTools(close:()->Unit) {
                                     pair.forEach { (name,preset)->OutlinedButton(onClick={save(preset)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text(if(sound==preset)"✓ "+name else name)} }
                                 }
                             }
+                            var panel by remember{mutableStateOf("")}
+                            listOf("Tono y estéreo","Dinámica y karaoke","Ecualizador","Perfiles de salida","Calidad y consumo").forEach { section->
+                                OutlinedButton(onClick={panel=if(panel==section)"" else section},modifier=Modifier.fillMaxWidth()){
+                                    Text(section+if(panel==section)"  −" else "  +")
+                                }
+                                if(panel==section)when(section){
+                                    "Tono y estéreo"->{
                             AudioDb("Ganancia",sound.gainDb,-6f..6f){save(sound.copy(gainDb=it,bypass=false))}
                             AudioDb("Graves",sound.bassDb,0f..6f){save(sound.copy(bassDb=it,bypass=false))}
                             AudioDb("Agudos",sound.trebleDb,-4f..4f){save(sound.copy(trebleDb=it,bypass=false))}
+                                        Text("Presencia vocal")
+                                        Slider(sound.presence,{save(sound.copy(presence=it))})
+                                        Text("Balance")
+                                        Slider(sound.balance,{save(sound.copy(balance=it))},valueRange=-1f..1f)
+                                        Text("Amplitud estéreo")
+                                        Slider(sound.width,{save(sound.copy(width=it))},valueRange=0f..1.5f)
+                                    }
+                                    "Dinámica y karaoke"->{
+                                        AudioToggle("Modo noche",sound.night){save(sound.copy(night=it))}
                             AudioToggle("Nivel automático",sound.normalize){save(sound.copy(normalize=it))}
                             AudioToggle("Graves dinámicos y compresión de 3 bandas",sound.adaptive){save(sound.copy(adaptive=it,bypass=false))}
                             AudioToggle("Karaoke · reducir centro vocal",sound.karaoke){save(sound.copy(karaoke=it,bypass=false))}
                             if(sound.karaoke)Text("También atenúa instrumentos centrados. El resultado depende de la mezcla.")
                             AudioToggle("Compresor",sound.compressor){save(sound.copy(compressor=it))}
                             Text("El ajuste actúa en audio PCM estéreo del teléfono. El ecualizador es independiente.",style=MaterialTheme.typography.bodySmall)
+                                    }
+                                    "Ecualizador"->{
                             val enabled by remember{store.equalizerEnabled}.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
                             AudioToggle("Ecualizador de 10 bandas",enabled==DataStoreManager.TRUE){v->scope.launch{
                                 store.setEqualizerType(DataStoreManager.EQUALIZER_TYPE_BUILT_IN)
                                 store.setEqualizerEnabled(v)
                             }}
                             if(enabled==DataStoreManager.TRUE) EqualizerSection()
+                                    }
+                                    "Perfiles de salida"->{
+                if(route!=null) {
+                    val key=LunavelMixState.profileKey(route.kind.name+"_"+route.name)
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        OutlinedButton(onClick={scope.launch{store.putString(key,sound.encode());feedback="Perfil guardado para "+route.name}},modifier=Modifier.weight(1f)){Text("Guardar perfil")}
+                        OutlinedButton(onClick={scope.launch{val raw=store.getString(key).first();if(raw==null)feedback="No hay perfil guardado" else {save(LunavelSoundSettings.parse(raw));feedback="Perfil aplicado"}}},modifier=Modifier.weight(1f)){Text("Aplicar perfil")}
+                    }
+                }
+
+                                        if(feedback.isNotEmpty())Text(feedback)
+                                    }
+                                    else->{
+                                        val quality by remember{store.quality}.collectAsStateWithLifecycle(initialValue="")
+                                        val economy by remember{store.getString(LunavelMixState.ECONOMY_KEY)}.collectAsStateWithLifecycle(initialValue=null)
+                                        AudioToggle("Ahorro de batería",economy=="true"){v->scope.launch{store.putString(LunavelMixState.ECONOMY_KEY,v.toString())}}
+                                        com.simohypers.limusic.common.STREAM_QUALITY.items.forEachIndexed{n,item->
+                                            TextButton(onClick={scope.launch{store.setQuality(item.toString())}}){
+                                                Text((if(item.toString()==com.simohypers.limusic.common.STREAM_QUALITY.normalize(quality))"✓ " else "")+listOf("Ahorro · 66 kbps","Normal · 129 kbps","Alta · Premium")[n])
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         1->{
-                            if(files!=null) {
-                                OutlinedButton(onClick=files.export){Text("Exportar cola M3U8")}
-                                OutlinedButton(onClick=files.importList){Text("Importar lista M3U8")}
-                                Text("Se buscan las canciones en la biblioteca local.",style=MaterialTheme.typography.bodySmall)
-                            }
                             val repo=koinInject<SongRepository>()
                             var editing by remember {mutableStateOf<com.simohypers.limusic.domain.data.entities.SongEntity?>(null)}
                             var revision by remember {mutableStateOf(0)}
@@ -173,7 +205,8 @@ fun LunavelAudioTools(close:()->Unit) {
                             Text("Descargas simultáneas · "+(count?:"3"))
                             Row{(1..4).forEach{i->OutlinedButton(onClick={scope.launch{store.putString("lunavel_parallel",i.toString())}},modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text(i.toString())}}}
                             Text("Calidad según disponibilidad. Las opciones de 256 requieren Premium.")
-                            listOf("Reproducción","Descargas nuevas").forEachIndexed{i,label->
+                            listOf("Descargas nuevas").forEach{label->
+                                val i=1
                                 Text(label,style=MaterialTheme.typography.titleMedium)
                                 (if(i==0) com.simohypers.limusic.common.STREAM_QUALITY.items else QUALITY.items).forEachIndexed{n,item->
                                     val v=item.toString()

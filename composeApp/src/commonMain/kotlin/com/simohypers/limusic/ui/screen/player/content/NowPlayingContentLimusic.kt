@@ -370,7 +370,7 @@ private fun ClassicLayout(
                     if(!state.isShort && view==ClassicView.PLAYER) {
                         var mixOpen by remember { mutableStateOf(false) }
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick={view=ClassicView.PARTY},modifier=Modifier.weight(1f)) { Text("Party") }
+                            TextButton(onClick={view=ClassicView.PARTY},modifier=Modifier.weight(1f)) { Text("Visuales") }
                             TextButton(onClick={mixOpen=true},modifier=Modifier.weight(1f)) { Text("Studio") }
                             TextButton(onClick={view=ClassicView.CAR},modifier=Modifier.weight(1f)) { Text("Auto") }
                         }
