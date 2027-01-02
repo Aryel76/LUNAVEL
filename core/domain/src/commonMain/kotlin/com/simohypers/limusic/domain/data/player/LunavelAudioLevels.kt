@@ -46,6 +46,22 @@ object LunavelAudioLevels {
 data class LunavelDeckState(val outgoing:String="",val incoming:String="",val progress:Float=0f,val active:Boolean=false,val manual:Boolean=false)
 
 object LunavelMixState {
+    private val notice=MutableStateFlow("")
+    val status=notice.asStateFlow()
+    private val pending=MutableStateFlow(false)
+    val preparing=pending.asStateFlow()
+    fun report(message:String,loading:Boolean=false){notice.value=message;pending.value=loading}
+    fun mixLength(left:Long,incoming:Long,requested:Long):Long =
+        minOf((left-250L).coerceAtLeast(0L),if(incoming>0)incoming/2 else 30000L,requested)
+    fun gains(progress:Float,style:String):Pair<Float,Float>{
+        val t=progress.coerceIn(0f,1f).toDouble()
+        if(style=="linear")return (1-t).toFloat() to t.toFloat()
+        val nova=style=="nova"
+        val a=kotlin.math.cos(kotlin.math.PI*.5*(if(nova)((t-.25)/.75).coerceIn(0.0,1.0) else t))
+        val b=kotlin.math.sin(kotlin.math.PI*.5*(if(nova)(t/.75).coerceIn(0.0,1.0) else t))
+        val norm=kotlin.math.sqrt(a*a+b*b)
+        return (a/norm).toFloat() to (b/norm).toFloat()
+    }
     private val mutable=MutableStateFlow(LunavelDeckState())
     val decks=mutable.asStateFlow()
     fun show(value:LunavelDeckState){mutable.value=value}

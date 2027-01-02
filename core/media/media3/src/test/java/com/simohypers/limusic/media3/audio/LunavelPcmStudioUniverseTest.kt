@@ -2,6 +2,7 @@ package com.simohypers.limusic.media3.audio
 
 import com.simohypers.limusic.domain.data.player.LunavelAudioLevels
 import com.simohypers.limusic.domain.data.player.LunavelSoundSettings
+import com.simohypers.limusic.domain.data.player.LunavelMixState
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.After
@@ -91,5 +92,30 @@ class LunavelPcmStudioUniverseTest {
         LunavelPcmStudio().process(pcm,48000,2)
         assertTrue(abs(pcm.getShort(4*4764).toInt())<5000)
         assertEquals(128,LunavelAudioLevels.levels.value.wave.size)
+    }
+
+    @Test fun novaCrossfadeIsContinuous(){
+        var previous=0f
+        for(i in 0..256){
+            val (a,b)=LunavelMixState.gains(i/256f,"nova")
+            assertEquals(1f,a*a+b*b,.00001f)
+            assertTrue(b>=previous)
+            assertTrue(b-previous<.02f)
+            if(i in 1..255)assertTrue(a>0f && b>0f)
+            previous=b
+        }
+        assertEquals(1f,previous,1e-6f)
+    }
+    @Test fun fadeFitsBothTracks(){
+        assertEquals(4750L,LunavelMixState.mixLength(5000L,30000L,8000L))
+        assertEquals(2000L,LunavelMixState.mixLength(10000L,4000L,8000L))
+        assertEquals(8000L,LunavelMixState.mixLength(60000L,-1L,8000L))
+    }
+    @Test fun stereoOverlap(){
+        val (a,b)=LunavelMixState.gains(.5f,"nova")
+        val left=12000*a
+        val right=12000*b
+        assertTrue(left>8000 && right>8000)
+        assertEquals(left,right,.01f)
     }
 }

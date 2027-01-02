@@ -62,7 +62,7 @@ fun LunavelIntelligenceCard(navController: NavController) {
             }
             Image(painterResource(cassy),contentDescription="Cassy",modifier=Modifier.size(52.dp))
             Column(Modifier.weight(1f)) {
-                Text("LUNAVEL · 9.0",style=MaterialTheme.typography.titleMedium)
+                Text("LUNAVEL · 9.1",style=MaterialTheme.typography.titleMedium)
                 Text("Cassy · Tu universo musical",style=MaterialTheme.typography.bodySmall)
             }
         }
@@ -134,18 +134,40 @@ fun LunavelMixDialog(onClose: () -> Unit) {
             }
             DjMonitor(handler,djTab)
             if(djTab==0){
-            Slider(value=decks.progress,onValueChange={handler.player.setLunavelManualMix(it)},enabled=decks.active&&decks.manual)
-            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                OutlinedButton(onClick={feedback=if(handler.player.startLunavelManualMix())"Mezcla iniciada" else "Esperá a que la siguiente pista esté preparada."},enabled=!decks.active,modifier=Modifier.weight(1f)){Text("Mezclar")}
-                OutlinedButton(onClick={handler.player.finishLunavelManualMix()},enabled=decks.active&&decks.manual,modifier=Modifier.weight(1f)){Text("Finalizar")}
+            val status by LunavelMixState.status.collectAsStateWithLifecycle()
+            val pending by LunavelMixState.preparing.collectAsStateWithLifecycle()
+            fun start(manual:Boolean){
+                feedback=if(handler.player.requestDjMix(manual))"" else "El motor de mezcla no está disponible."
             }
-            Text("Hasta 30 s de mezcla manual. El cierre es automático al final del intervalo.",style=MaterialTheme.typography.bodySmall)
-            if(feedback.isNotBlank()) Text(feedback)
+            if(pending){
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                TextButton(onClick={handler.player.cancelDjPreparation()}){Text("Cancelar preparación")}
+            }
+            if(status.isNotBlank())Text(status,color=MaterialTheme.colorScheme.primary)
+            if(feedback.isNotBlank())Text(feedback)
+            if(!decks.active && !pending){
+                Button(onClick={start(false)},modifier=Modifier.fillMaxWidth()){Text("Mezclar ahora · ${duration/1000} s")}
+                OutlinedButton(onClick={start(true)},modifier=Modifier.fillMaxWidth()){Text("Mezcla manual")}
+                Text("La mezcla manual espera que muevas el control hacia B. Tiempo máximo de 30 segundos.",style=MaterialTheme.typography.bodySmall)
+            }
+            if(decks.active){
+                Text("A  ·  ${(decks.progress*100).toInt()} % del recorrido  ·  B")
+                Slider(value=decks.progress,onValueChange={handler.player.setLunavelManualMix(it)},enabled=decks.manual)
+                if(decks.manual)Button(onClick={handler.player.finishLunavelManualMix()}){Text("Completar hacia B")}
+            }
             }
             if(djTab==2){
-            Text("Transición automática",style=MaterialTheme.typography.titleMedium)
-            LunavelSwitch("Curva de potencia constante",curve=="equal_power"){scope.launch{store.putString(LunavelMixState.CURVE_KEY,if(it)"equal_power" else "linear")}}
-            Button(onClick={scope.launch { store.setCrossfadeDuration(8000);store.setCrossfadeEnabled(true);store.setNormalizeVolume(true);store.setEndlessQueue(true) }},modifier=Modifier.fillMaxWidth()) { Text("Activar modo Fiesta") }
+            val skipAlbum by store.crossfadeSkipAlbum.collectAsStateWithLifecycle(initialValue=DataStoreManager.FALSE)
+            Text("Curva de transición")
+            Row(Modifier.horizontalScroll(rememberScrollState())){
+                listOf("nova" to "NOVA","equal_power" to "Potencia constante","linear" to "Lineal").forEach{(id,label)->
+                    FilterChip(selected=(curve?:"nova")==id,onClick={scope.launch{store.putString(LunavelMixState.CURVE_KEY,id)}},label={Text(label)})
+                    Spacer(Modifier.width(6.dp))
+                }
+            }
+            Text("El modo automático cruza los temas al final. Para cambiar de inmediato usá Mezclar ahora.",style=MaterialTheme.typography.bodySmall)
+            LunavelSwitch("Conservar álbumes sin fundido",skipAlbum==DataStoreManager.TRUE){v->scope.launch{store.setCrossfadeSkipAlbum(v)}}
+            Button(onClick={scope.launch { store.putString(LunavelMixState.CURVE_KEY,"nova");store.setCrossfadeSkipAlbum(false);store.setCrossfadeDuration(8000);store.setCrossfadeEnabled(true);store.setNormalizeVolume(true);store.setEndlessQueue(true) }},modifier=Modifier.fillMaxWidth()) { Text(if(crossfade==DataStoreManager.TRUE && duration==8000 && endless==DataStoreManager.TRUE && normalize==DataStoreManager.TRUE && (curve?:"nova")=="nova" && skipAlbum!=DataStoreManager.TRUE)"Fiesta activada" else "Activar modo Fiesta") }
             LunavelSwitch("Fundido entre canciones",crossfade==DataStoreManager.TRUE) { scope.launch { store.setCrossfadeEnabled(it) } }
             Text("Duración: ${duration/1000} segundos")
             Slider(value=duration.coerceIn(1000,10000).toFloat(),onValueChange={v->scope.launch{store.setCrossfadeDuration((v/1000).toInt().coerceIn(1,10)*1000)}},valueRange=1000f..10000f,steps=8)

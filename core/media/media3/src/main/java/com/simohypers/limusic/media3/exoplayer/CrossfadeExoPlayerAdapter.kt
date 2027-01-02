@@ -207,7 +207,7 @@ internal class CrossfadeExoPlayerAdapter(
             dataStoreManager.getString(LunavelMixState.ECONOMY_KEY).collect{LunavelMixState.setEconomy(it=="true")}
         }
         coroutineScope.launch {
-            dataStoreManager.getString(LunavelMixState.CURVE_KEY).collect { equalPowerMix=it=="equal_power" }
+            dataStoreManager.getString(LunavelMixState.CURVE_KEY).collect { mixStyle=it?:"nova" }
         }
         coroutineScope.launch {
             dataStoreManager.crossfadeEnabled.collect { enabled ->
@@ -563,7 +563,7 @@ internal class CrossfadeExoPlayerAdapter(
     private var crossfadeDurationMs = 5000
     private var lunavelManual = false
     private var manualProgress = 0f
-    private var equalPowerMix = false
+    private var mixStyle = "nova"
 
     // Whether video content plays as video (watch-video setting) — the same condition
     // MergingMediaSourceFactory uses to build a merged audio+video source.
@@ -1780,6 +1780,7 @@ internal class CrossfadeExoPlayerAdapter(
     // ========== Release Resources ==========
 
     override fun release() {
+        cancelDjPreparation()
         // Cancel all ongoing jobs
         currentLoadJob?.cancel()
         precacheJob?.cancel()
@@ -2451,6 +2452,7 @@ internal class CrossfadeExoPlayerAdapter(
      * live track never takes part.
      */
     private fun joinsNextGaplessly(): Boolean {
+        if(forceDeck)return false
         val current = currentMediaItem ?: return false
         val eligible =
             current !== appendRefusedFor &&
@@ -2550,7 +2552,7 @@ internal class CrossfadeExoPlayerAdapter(
         posMs: Long,
         durMs: Long,
     ) {
-        if (!crossfadeEnabled || crossfadeSuppressed || isCrossfading || isCastActive || !player.isPlaying) return
+        if (forceDeck || !crossfadeEnabled || crossfadeSuppressed || isCrossfading || isCastActive || !player.isPlaying) return
         if (internalRepeatMode == PlayerConstants.REPEAT_MODE_ONE || !hasNextMediaItem()) return
         if (isCurrentTrackVideo() || isNextTrackVideo() || isCurrentTrackLive() || isNextTrackLive() || isWithinAlbum()) return
         val speed = internalPlaybackSpeed.coerceAtLeast(0.1f)
@@ -2571,19 +2573,75 @@ internal class CrossfadeExoPlayerAdapter(
      * becomes the one being heard: the queue, the UI, the notification and the scrobbler change over
      * with the audio rather than seconds late.
      */
-    override fun startLunavelManualMix(): Boolean {
-        val player=currentPlayer ?: return false
-        if (!player.isPlaying || isCrossfading || isCastActive || crossfadeSuppressed || !hasNextMediaItem()) return false
-        if (isCurrentTrackVideo() || isNextTrackVideo() || isCurrentTrackLive() || isNextTrackLive()) return false
-        if (internalRepeatMode == PlayerConstants.REPEAT_MODE_ONE) return false
-        val remaining=(player.duration-player.currentPosition)
-        if(remaining<2500) return false
-        val next=getNextMediaItemIndex()
-        if(next==localCurrentMediaItemIndex)return false
-        val id=playlist.getOrNull(next)?.mediaId ?: return false
-        val incoming=precachedPlayers[id]?.player?.takeIf { it.playerError==null && it.playbackState==Player.STATE_READY } ?: return false
-        precachedPlayers.remove(id)
-        startCrossfade(next,incoming,minOf(remaining,30000L),true)
+    private var djPreparation:Job?=null
+    private var forceDeck=false
+    override fun cancelDjPreparation(){
+        djPreparation?.cancel()
+    }
+    override fun startLunavelManualMix()=requestDjMix(true)
+    override fun requestDjMix(manual:Boolean):Boolean{
+        fun reject(reason:String):Boolean { LunavelMixState.report(reason);return true }
+        if(forceDeck || isCrossfading)return true
+        val player=currentPlayer ?: return reject("Reproducí una canción primero.")
+        if(isCastActive)return reject("Elegí la salida del teléfono o Bluetooth para mezclar.")
+        if(crossfadeSuppressed)return reject("Salí de la escucha compartida para mezclar.")
+        if(!player.isPlaying)return reject("Primero iniciá la reproducción.")
+        if(internalRepeatMode==PlayerConstants.REPEAT_MODE_ONE)return reject("Desactivá la repetición de una canción.")
+        val index=getNextMediaItemIndex()
+        val track=playlist.getOrNull(index)
+        if(!hasNextMediaItem() || index==localCurrentMediaItemIndex || track==null)return reject("Agregá otra canción a la cola.")
+        if(isCurrentTrackVideo() || isNextTrackVideo() || isCurrentTrackLive() || isNextTrackLive())return reject("Elegí dos canciones de audio sin video ni transmisión en vivo.")
+        val from=localCurrentMediaItemIndex
+        val id=track.mediaId
+        val title=track.metadata.title.orEmpty()
+        forceDeck=true
+        LunavelMixState.report("Preparando B · "+title,true)
+        djPreparation=coroutineScope.launch {
+            var started=false
+            var message="Preparación cancelada"
+            try{
+                val old=precachedPlayers[id]?.player
+                if(old!=null && (old.playerError!=null || old.playbackState==Player.STATE_ENDED)){
+                    precachedPlayers.remove(id)
+                    cleanupPlayerInternal(old)
+                }
+                triggerPrecachingInternal()
+                for(attempt in 0..150){
+                    if(currentPlayer!==player || !player.isPlaying || from!=localCurrentMediaItemIndex ||
+                        isCastActive || crossfadeSuppressed || isCrossfading || !hasNextMediaItem() ||
+                        getNextMediaItemIndex()!=index || playlist.getOrNull(index)?.mediaId!=id ||
+                        internalRepeatMode==PlayerConstants.REPEAT_MODE_ONE){
+                        message="Cambió la reproducción. Volvé a iniciar la mezcla.";return@launch
+                    }
+                    val speed=internalPlaybackSpeed.coerceAtLeast(.1f)
+                    val left=if(player.duration>0)((player.duration-player.currentPosition)/speed).toLong() else 0L
+                    if(left<1000){message="Falta tiempo o duración válida en A.";return@launch}
+                    val incoming=precachedPlayers[id]?.player
+                    if(incoming?.playerError!=null){
+                        precachedPlayers.remove(id);cleanupPlayerInternal(incoming)
+                        message="Falló la carga de B. Revisá la conexión o cambiá de tema.";return@launch
+                    }
+                    if(incoming!=null && incoming.playbackState==Player.STATE_READY){
+                        val length=LunavelMixState.mixLength(left,(incoming.duration/speed).toLong(),if(manual)30000L else crossfadeDurationMs.toLong().coerceIn(1000L,10000L))
+                        if(length<500){message="El tema es demasiado corto para mezclar.";return@launch}
+                        precachedPlayers.remove(id)
+                        forceDeck=false
+                        startCrossfade(index,incoming,length,manual)
+                        started=true
+                        message=if(manual)"Manual · mové el deslizador hacia B" else "Mezclando · "+title
+                        return@launch
+                    }
+                    delay(100)
+                }
+                message="B tardó más de 15 segundos. Reintentá la mezcla."
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){message="No se pudo preparar B. Probá con otro tema.";Logger.e(TAG,"DJ: "+e.message)}
+            finally{
+                forceDeck=false
+                LunavelMixState.report(message)
+                if(!started && coroutineScope.isActive && !isCrossfading)triggerPrecachingInternal()
+            }
+        }
         return true
     }
     override fun setLunavelManualMix(position:Float) {
@@ -2644,8 +2702,7 @@ internal class CrossfadeExoPlayerAdapter(
                     // A manual mix cannot leave the outgoing deck running after its audio ends.
                     smooth+=(manualProgress-smooth).coerceIn(-.18f,.18f)
                     val t=if(manual) maxOf(smooth,((elapsed-.85f)/.15f).coerceIn(0f,1f)) else elapsed
-                    val a=if(equalPowerMix) kotlin.math.cos(t*kotlin.math.PI/2).toFloat() else 1f-t
-                    val b=if(equalPowerMix) kotlin.math.sin(t*kotlin.math.PI/2).toFloat() else t
+                    val (a,b)=LunavelMixState.gains(t,mixStyle)
                     outgoing.volume = internalVolume*a
                     incoming.volume = internalVolume*b
                     LunavelMixState.show(LunavelDeckState(outgoingTitle,incomingTitle,t,true,manual))
@@ -2667,6 +2724,7 @@ internal class CrossfadeExoPlayerAdapter(
         setCrossfading(false)
         lunavelManual=false
         LunavelMixState.clear()
+        LunavelMixState.report("")
     }
 
     /**
@@ -2795,7 +2853,7 @@ internal class CrossfadeExoPlayerAdapter(
      * and calls prepare(), which triggers URL resolution and buffering via MediaSourceFactory.
      */
     private fun triggerPrecachingInternal() {
-        if (!precacheEnabled || playlist.isEmpty() || isCastActive) return
+        if ((!precacheEnabled && !forceDeck) || playlist.isEmpty() || isCastActive) return
 
         cancelPrecaching()
         Logger.d(TAG, "Trigger precache")
