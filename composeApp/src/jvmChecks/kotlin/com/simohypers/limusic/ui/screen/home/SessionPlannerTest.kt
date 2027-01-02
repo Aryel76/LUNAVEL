@@ -16,4 +16,10 @@ class SessionPlannerTest {
         val items=listOf(SessionItem("1","a",301,true),SessionItem("2","a",300,true))
         assertEquals(listOf(1),smartSelection(items,5,0,true,emptySet()))
     }
+
+    @Test fun sizeFromText(){assertEquals(1234,listSize9("1.234 canciones · 2 h"));assertEquals(0,listSize9("Sin datos"))}
+    @Test fun multipleSelection(){
+        val both=toggleList9(setOf("A"),"B",true)
+        assertEquals(setOf("B"),toggleList9(both,"A",false))
+    }
 }

@@ -40,3 +40,9 @@ internal fun smartSelection(pool:List<SessionItem>,minutes:Int,cap:Int,alternate
     }
     return result
 }
+
+internal fun listSize9(raw:String):Int {
+    val number=Regex("""[0-9]+(?:[., ]+[0-9]{3})*""").find(raw)?.value ?: return 0
+    return number.filter{it.isDigit()}.toIntOrNull()?:0
+}
+internal fun toggleList9(old:Set<String>,id:String,checked:Boolean)=if(checked)old+id else old-id

@@ -85,7 +85,7 @@ fun LunavelIntelligenceCard(navController: NavController) {
         AlertDialog(onDismissRequest={page=""},title={Text("Listas")},text={
             LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp)){
                 item{
-                    Button(onClick={page="explore"},modifier=Modifier.fillMaxWidth()){Text("Explorar y combinar")}
+                    Button(onClick={page="explore"},modifier=Modifier.fillMaxWidth()){Text("Explorar listas")}
                     OutlinedButton(onClick={page="smart"},modifier=Modifier.fillMaxWidth()){Text("Crear lista inteligente")}
                 }
                 if(files!=null)item{
@@ -102,7 +102,7 @@ fun LunavelIntelligenceCard(navController: NavController) {
             }
         },confirmButton={TextButton(onClick={page=""}){Text("Cerrar")}})
     }
-    if(page=="explore") ListExplorer({page="lists"},{page="mix"})
+    if(page=="explore") ListExplorer(navController,{page="lists"},{page="mix"},{page=""})
     if(page=="audio") LunavelAudioTools(0){page=""}
     if(page=="library") LunavelAudioTools(1){page=""}
     if(page=="downloads") LunavelAudioTools(2){page=""}
@@ -372,7 +372,7 @@ private fun norm8(s:String)=s.lowercase().trim().replace('á','a').replace('é',
 private fun Track.label8()=artists.orEmpty().joinToString{it.name}
 private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${seconds%60} s"
 
-@Composable private fun ListExplorer(close:()->Unit,dj:()->Unit){
+@Composable private fun ListExplorer(nav:NavController,close:()->Unit,dj:()->Unit,dismiss:()->Unit){
     val online=koinInject<SearchRepository>()
     val remote=koinInject<PlaylistRepository>()
     val local=koinInject<LocalPlaylistRepository>()
@@ -386,6 +386,9 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
     var tags by remember{mutableStateOf(setOf<String>())}
     var source by remember{mutableStateOf(0)}
     var results by remember{mutableStateOf(emptyList<Collection8>())}
+    var searching by remember{mutableStateOf(false)}
+    var refresh by remember{mutableStateOf(0)}
+    val focus=androidx.compose.ui.platform.LocalFocusManager.current
     var selected by remember{mutableStateOf(setOf<String>())}
     var tracks by remember{mutableStateOf(emptyList<Track>())}
     var skip by remember{mutableStateOf(setOf<Int>())}
@@ -401,6 +404,35 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
     var maxMinutes by remember{mutableStateOf("")}
     var creator by remember{mutableStateOf("")}
     var minCount by remember{mutableStateOf("")}
+    val query=(listOf(q.trim())+tags).joinToString(" ").trim()
+    LaunchedEffect(query,source,own,refresh){
+        val words=norm8(query).split(" ")
+        val mine=if(source==1)emptyList() else own.filter{p->words.all{it in norm8(p.title)}}.map{Collection8("local"+it.id,it.title,"Biblioteca",it.tracks.orEmpty().size.toString(),it.thumbnail,it.id)}
+        results=mine;selected=emptySet();searching=false
+        message=if(query.isBlank() && source!=2)"Escribí o elegí un género para buscar en YouTube Music." else ""
+        if(source!=2 && query.isNotBlank()){
+            searching=true
+            try{
+                delay(500)
+                val found=kotlinx.coroutines.withTimeoutOrNull(15000L){online.getSearchDataPlaylist(query).lastOrNull()?.data}
+                val more=if(found.isNullOrEmpty())kotlinx.coroutines.withTimeoutOrNull(12000L){online.getSearchDataAll(query).lastOrNull()?.data?.playlists} else null
+                val mapped=(found.orEmpty()+more.orEmpty()).filter{it.browseId.isNotBlank()}.map{Collection8(it.browseId,it.title,it.author,it.itemCount,it.thumbnails.lastOrNull()?.url)}
+                results=(mine+mapped).distinctBy{it.id}
+                message=when{
+                    found==null && more==null->"YouTube Music no respondió. Tocá Buscar para reintentar."
+                    results.isEmpty()->"Sin resultados. Probá con menos palabras."
+                    else->""
+                }
+            }catch(e:CancellationException){throw e}catch(e:Exception){message="No se pudo actualizar la búsqueda. Tocá Buscar para reintentar."}
+            finally{searching=false}
+        }
+    }
+    fun submitQuery(){
+        focus.clearFocus()
+        refresh++
+        showHistory=false
+        if(query.isNotBlank())scope.launch{store.putString("list_history8",(listOf(query)+history).distinct().take(20).joinToString("\n"))}
+    }
     fun work(action:suspend ()->Unit){
         if(busy)return
         busy=true
@@ -421,7 +453,7 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
     val positions=remember(planned){planned.withIndex().associate{it.value to it.index+1}}
     val visible=remember(tracks,filter){tracks.indices.filter{i->norm8(tracks[i].title+" "+tracks[i].label8()).contains(norm8(filter))}}
     val rows=remember(results,creator,minCount,order){
-        fun count(c:Collection8)=c.count.filter{it.isDigit()}.toIntOrNull()?:0
+        fun count(c:Collection8)=listSize9(c.count)
         val matches=results.filter{norm8(it.author).contains(norm8(creator)) && count(it)>=(minCount.toIntOrNull()?:0)}
         when(order){1->matches.sortedBy{norm8(it.title)};2->matches.sortedByDescending{count(it)};else->matches}
     }
@@ -433,43 +465,26 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
                     Text(if(details)"Preparar sesión" else "Explorar listas",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                     TextButton(onClick={back()},enabled=!busy){Text(if(details)"Volver" else "Cerrar")}
                 }
-                if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(busy||searching) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
                 if(!details){
+                    if(searching)Text("Buscando en YouTube Music…") else if(query.isNotBlank() || rows.isNotEmpty())Text("${rows.size} listas visibles",style=MaterialTheme.typography.labelLarge)
                     LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         item{
-                            OutlinedTextField(q,{q=it},Modifier.fillMaxWidth(),label={Text("Género, artista, país, año o temática")},singleLine=true)
+                            OutlinedTextField(q,{q=it},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Buscar listas")},singleLine=true,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Search),keyboardActions=androidx.compose.foundation.text.KeyboardActions(onSearch={submitQuery()}))
                             Row(Modifier.horizontalScroll(rememberScrollState())){
-                                listOf("Ambas","YouTube Music","Mis listas").forEachIndexed{i,s->TextButton(onClick={source=i}){Text(if(i==source)"✓ $s" else s)}}
+                                listOf("Ambas","YouTube Music","Mis listas").forEachIndexed{i,s->TextButton(enabled=!busy,onClick={source=i;focus.clearFocus()}){Text(if(i==source)"✓ $s" else s)}}
                             }
                             Row(Modifier.horizontalScroll(rememberScrollState())){
                                 listOf("Cuarteto","Cumbia","Argentina","Fiesta","2027","2026","Años 90","Años 80","Rock","Pop","Electrónica","Relax","Entrenamiento","Sesión DJ","Romántica").forEach{s->
-                                    FilterChip(selected=s in tags,onClick={tags=if(s in tags)tags-s else tags+s},label={Text(s)})
+                                    FilterChip(enabled=!busy,selected=s in tags,onClick={focus.clearFocus();tags=if(s in tags)tags-s else tags+s},label={Text(s)})
                                     Spacer(Modifier.width(5.dp))
                                 }
                             }
                             Row{
-                                Button(enabled=!busy,onClick={
-                                    val query=(listOf(q)+tags).joinToString(" ").trim()
-                                    val origin=source
-                                    work{
-                                        message="Buscando…";selected=emptySet()
-                                        val words=norm8(query).split(" ")
-                                        val mine=if(origin==1)emptyList() else own.filter{p->words.all{it in norm8(p.title)}}.map{Collection8("local"+it.id,it.title,"Biblioteca",it.tracks.orEmpty().size.toString(),it.thumbnail,it.id)}
-                                        results=mine
-                                        val response=if(origin==2 || query.isBlank())null else online.getSearchDataPlaylist(query).lastOrNull()
-                                        val found=response?.data.orEmpty().map{Collection8(it.browseId,it.title,it.author,it.itemCount,it.thumbnails.lastOrNull()?.url)}
-                                        results=(mine+found).distinctBy{it.id}
-                                        message=when{
-                                            origin!=2 && query.isBlank()->"Escribí algo para buscar en YouTube Music."
-                                            origin!=2 && response?.data==null->"No se pudo consultar YouTube Music."
-                                            else->"${results.size} listas encontradas"
-                                        }
-                                        if(query.isNotBlank())store.putString("list_history8",(listOf(query)+history).distinct().take(20).joinToString("\n"))
-                                    }
-                                }){Text("Buscar")}
+                                Button(enabled=!busy,onClick={submitQuery()}){Text("Buscar")}
                                 TextButton(onClick={showHistory=!showHistory}){Text("Historial")}
-                                TextButton(onClick={q="";tags=emptySet();creator="";minCount=""}){Text("Limpiar")}
+                                TextButton(enabled=!busy,onClick={q="";tags=emptySet();creator="";minCount="";showHistory=false;refresh++}){Text("Limpiar")}
                             }
                             if(showHistory){
                                 history.forEach{s->TextButton(onClick={q=s;tags=emptySet();showHistory=false}){Text(s)}}
@@ -482,20 +497,33 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
                             }
                             TextButton(onClick={order=(order+1)%3}){Text("Orden · "+listOf("Relevancia","Nombre","Más temas")[order]+" · "+rows.size)}
                         }
+                        if(rows.isNotEmpty())item{
+                            Text("Tocá una lista para abrirla. Marcá las casillas para combinar varias.",style=MaterialTheme.typography.bodySmall)
+                            Row{
+                                TextButton(enabled=!busy&&!searching,onClick={selected=selected+rows.map{it.id}}){Text("Marcar visibles")}
+                                TextButton(enabled=!busy,onClick={selected=emptySet()}){Text("Desmarcar")}
+                            }
+                        }
+                        if(rows.isEmpty() && results.isNotEmpty())item{Text("Los filtros ocultan todos los resultados.")}
                         items(rows){p->
-                            Card(onClick={selected=if(p.id in selected)selected-p.id else selected+p.id},enabled=!busy){
+                            Card(onClick={
+                                focus.clearFocus()
+                                if(p.local!=null)nav.navigate(LocalPlaylistDestination(p.local))
+                                else nav.navigate(com.simohypers.limusic.ui.navigation.destination.list.PlaylistDestination(p.id))
+                                dismiss()
+                            },enabled=!busy){
                                 Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
                                     coil3.compose.AsyncImage(model=p.image,contentDescription=null,modifier=Modifier.size(52.dp))
                                     Column(Modifier.weight(1f).padding(horizontal=8.dp)){
                                         Text(p.title,style=MaterialTheme.typography.titleMedium)
                                         Text(p.author+" · "+p.count,style=MaterialTheme.typography.bodySmall)
                                     }
-                                    Checkbox(checked=p.id in selected,onCheckedChange=null)
+                                    Checkbox(checked=p.id in selected,enabled=!busy&&!searching,onCheckedChange={on->selected=toggleList9(selected,p.id,on)})
                                 }
                             }
                         }
                     }
-                    Button(modifier=Modifier.fillMaxWidth(),enabled=selected.isNotEmpty()&&!busy,onClick={
+                    if(selected.isNotEmpty())Button(modifier=Modifier.fillMaxWidth(),enabled=!busy&&!searching,onClick={
                         val picks=results.filter{it.id in selected}
                         work{
                             val all=mutableListOf<Track>()
@@ -504,7 +532,13 @@ private fun time8(seconds:Long)="${seconds/3600} h ${seconds/60%60} min ${second
                                 message="Leyendo lista ${i+1} de ${picks.size}"
                                 val batch=try{
                                     if(p.local!=null)local.getFullPlaylistTracks(p.local).map{it.toTrack()}
-                                    else remote.getFullPlaylistData(p.id,"vistas").lastOrNull()?.data?.tracks.orEmpty()
+                                    else {
+                                        val full=kotlinx.coroutines.withTimeoutOrNull(30000L){remote.getFullPlaylistData(p.id,"vistas").lastOrNull()?.data?.tracks}
+                                        if(!full.isNullOrEmpty())full else {
+                                            val page=kotlinx.coroutines.withTimeoutOrNull(12000L){remote.getPlaylistData(p.id,"vistas").lastOrNull()?.data}
+                                            if(page!=null && page.second.isNullOrBlank())page.first.tracks else emptyList()
+                                        }
+                                    }
                                 }catch(e:CancellationException){throw e}catch(e:Exception){emptyList()}
                                 if(batch.isEmpty())failures++ else all.addAll(batch)
                             }
