@@ -21,3 +21,22 @@ internal fun planSession(items:List<SessionItem>,skip:Set<Int>,unique:Boolean,mi
     }
     return result
 }
+
+internal fun smartSelection(pool:List<SessionItem>,minutes:Int,cap:Int,alternate:Boolean,excluded:Set<String>):List<Int>{
+    val eligible=pool.indices.filter{pool[it].id !in excluded && pool[it].playable && pool[it].seconds>0}.distinctBy{pool[it].id}
+    val order=planSession(eligible.map{pool[it]},emptySet(),true,null,alternate,emptySet())
+    val count=mutableMapOf<String,Int>()
+    var left=minutes*60
+    val result=mutableListOf<Int>()
+    for(j in order){
+        val i=eligible[j]
+        val t=pool[i]
+        val n=count[t.artist]?:0
+        if(t.seconds>left || (cap>0 && t.artist.isNotBlank() && n>=cap))continue
+        result.add(i)
+        count[t.artist]=n+1
+        left-=t.seconds
+        if(left==0)break
+    }
+    return result
+}

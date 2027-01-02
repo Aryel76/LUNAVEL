@@ -9,4 +9,11 @@ class SessionPlannerTest {
     @Test fun excludesQueued(){ assertEquals(listOf(1,2,4),planSession(rows,emptySet(),true,null,false,setOf("x"))) }
     @Test fun skipsUnknownOnBudget(){ assertEquals(listOf(2,3),planSession(rows,setOf(0,1),true,5,false,emptySet())) }
     @Test fun keepsLongLists(){ assertEquals(5000,planSession(List(5000){rows[0]},emptySet(),false,null,true,emptySet()).size) }
+
+    @Test fun smartCap(){assertEquals(listOf(0,2),smartSelection(rows,60,1,true,emptySet()))}
+    @Test fun smartReplacement(){assertEquals(listOf(1,2),smartSelection(rows,2,0,false,setOf("x")))}
+    @Test fun smartSkipsOversized(){
+        val items=listOf(SessionItem("1","a",301,true),SessionItem("2","a",300,true))
+        assertEquals(listOf(1),smartSelection(items,5,0,true,emptySet()))
+    }
 }
